@@ -15,7 +15,8 @@ import {
 
 /** Loadix publishes no rate-limit policy; half a second between calls keeps us clearly polite. */
 const MIN_REQUEST_INTERVAL_MS = 500;
-const SEARCH_PAGE_SIZE = 30;
+/** Searched by imdb id: one exact hit expected, a few spare for fuzzy neighbours. */
+const SEARCH_PAGE_SIZE = 5;
 const LINKS_PER_PAGE = 100;
 /** Unfiltered listings of a long-running show can run past one page; cap the walk. */
 const MAX_LINK_PAGES = 5;
@@ -30,9 +31,6 @@ export type LoadixConfig = z.infer<typeof configSchema>;
 export type ListLinksOptions = {
   seasonId?: string;
 };
-
-/** Inclusive release-year window, applied server-side by the search endpoint. */
-export type YearRange = { from: number; to: number };
 
 export class LoadixUnparseableResponseError extends Error {
   constructor(context: string, preview: string) {
@@ -93,15 +91,9 @@ export class LoadixApi {
     return result.data;
   }
 
-  async search(query: string, years: YearRange | null = null): Promise<LoadixSearchHit[]> {
+  async search(query: string): Promise<LoadixSearchHit[]> {
     const response = await this.client.get('/media/search', {
-      params: {
-        q: query,
-        page: 1,
-        pageSize: SEARCH_PAGE_SIZE,
-        sort: 'relevance',
-        ...(years && { year_from: years.from, year_to: years.to }),
-      },
+      params: { q: query, page: 1, pageSize: SEARCH_PAGE_SIZE, sort: 'relevance' },
     });
     return this.parse(loadixSearchResponseSchema, response.data, `search "${query}"`).hits;
   }

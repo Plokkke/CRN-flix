@@ -7,6 +7,7 @@ export const loadixSearchHitSchema = z.object({
   originalTitle: z.string().nullable().optional(),
   titleAlt: z.array(z.string()).optional(),
   year: z.number().nullable().optional(),
+  imdbId: z.string().nullable().optional(),
   hasLinks: z.boolean().optional(),
 });
 

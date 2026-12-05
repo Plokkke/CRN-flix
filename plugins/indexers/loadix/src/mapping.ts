@@ -47,7 +47,14 @@ const QUALITY_LABELS: [string, Quality][] = [
   ['Blu-Ray 1080p', Quality.HD_1080P],
   ['Blu-Ray 1080p (x265)', Quality.HD_1080P],
   ['REMUX BLURAY', Quality.HD_1080P],
-  // 4K.
+  // 4K. Loadix now labels it "… 2160p" with the codec apart; the older labels stay for old links.
+  ['UHD 2160p', Quality.UHD_4K],
+  ['UHDLight 2160p', Quality.UHD_4K],
+  ['WEB 2160p', Quality.UHD_4K],
+  ['Blu-Ray 2160p', Quality.UHD_4K],
+  ['UHDTV 2160p', Quality.UHD_4K],
+  ['REMUX BLURAY 2160p', Quality.UHD_4K],
+  ['Full ISO 2160p', Quality.UHD_4K],
   ['Ultra HDLight (x265)', Quality.UHD_4K],
   ['ULTRA HD (x265)', Quality.UHD_4K],
   ['4K', Quality.UHD_4K],

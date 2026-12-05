@@ -2,7 +2,6 @@ import axios from 'axios';
 import { z } from 'zod';
 
 import {
-  buildSearchQueries,
   CandidateScope,
   createLogger,
   EnginePreferences,
@@ -11,31 +10,14 @@ import {
   IndexerCandidate,
   IndexerFindResult,
   IndexerTarget,
-  isSameTitle,
-  MediaTitles,
   scopeKey,
   targetImdbId,
   targetTitle,
-  targetTitles,
 } from '@crn-flix/contracts';
 
-import { LoadixApi, YearRange } from './api';
+import { LoadixApi } from './api';
 import { mapHost, mapLanguage, mapQuality } from './mapping';
-import { LoadixLink, LoadixMediaDetail, LoadixSearchHit } from './schemas';
-
-/** Matching costs one detail fetch per plausible hit; cap them so one find() stays cheap. */
-const MAX_DETAIL_LOOKUPS = 5;
-/** Hits that merely resemble the title spend at most this much of the budget per query. */
-const FUZZY_LOOKUPS_PER_QUERY = 2;
-/** Trakt and Loadix can disagree by a year on a release date (premiere vs. wide release). */
-const YEAR_TOLERANCE = 1;
-
-/**
- * Loadix files animation under its own `anime` type, whether it is a film or a show
- * ("La Pat' Patrouille" is an anime series). The imdb check on the detail settles it.
- */
-const MOVIE_HIT_TYPES = ['movie', 'anime'];
-const SHOW_HIT_TYPES = ['series', 'anime'];
+import { LoadixLink, LoadixMediaDetail } from './schemas';
 
 /** What Loadix remembers per media: enough to list links without searching again. */
 const bookmarkStateSchema = z.object({
@@ -138,56 +120,37 @@ export class LoadixIndexer implements Indexer {
     return `${this.siteHost}/media/${mediaId}`;
   }
 
-  private searchUrl(target: IndexerTarget): string {
-    const titles = targetTitles(target);
-    const [query] = loadixQueries(titles);
-    const params = new URLSearchParams({ q: query ?? targetTitle(target) });
-    const years = yearRange(titles);
-    if (years) {
-      params.set('year_from', String(years.from));
-      params.set('year_to', String(years.to));
+  /**
+   * The media page pre-filtered on one release (Loadix reads these from the URL): the admin
+   * lands on it, lightest first. No episode filter exists; the season narrows an episode.
+   */
+  private releaseUrl(mediaId: string, link: LoadixLink, scope: CandidateScope): string {
+    const params = new URLSearchParams({ provider: link.provider, quality: link.quality, language: link.language });
+    if (scope.kind === 'season' || scope.kind === 'episode') {
+      params.set('season', String(scope.season));
     }
-    return `${this.siteHost}/search?${params}`;
+    params.set('sort', 'size_asc');
+    return `${this.pageUrl(mediaId)}?${params}`;
+  }
+
+  private searchUrl(target: IndexerTarget): string {
+    return `${this.siteHost}/search?${new URLSearchParams({ q: targetImdbId(target) })}`;
   }
 
   /**
-   * Queries in Loadix's own order (French title first), narrowed server-side to the release
-   * year, each hit list ranked so the ones carrying one of our titles are looked up before
-   * the fuzzy remainder: the budget must never be burnt on look-alikes of the first query
-   * before the next query gets its turn.
+   * Loadix searches by imdb id, but fuzzily: only a hit carrying that very id is ours. A
+   * show needs the detail for its season ids; a movie's hit already says all we need.
    */
   private async findMedia(target: IndexerTarget): Promise<LoadixMediaDetail | null> {
-    const acceptedTypes = target.kind === 'movie' ? MOVIE_HIT_TYPES : SHOW_HIT_TYPES;
-    const titles = targetTitles(target);
     const imdbId = targetImdbId(target);
-    const inspected = new Set<string>();
-    const years = yearRange(titles);
-
-    for (const query of loadixQueries(titles)) {
-      const hits = await this.api.search(query, years);
-      const plausible = hits.filter((hit) => !inspected.has(hit.id) && isPlausibleHit(hit, titles, acceptedTypes));
-      let fuzzyLeft = FUZZY_LOOKUPS_PER_QUERY;
-
-      for (const { hit, exact } of rankHits(plausible, titles)) {
-        if (inspected.size >= MAX_DETAIL_LOOKUPS) {
-          LoadixIndexer.logger.debug(`Detail lookup budget exhausted for "${titles.title}" (${imdbId})`);
-          return null;
-        }
-        if (!exact && fuzzyLeft === 0) {
-          break;
-        }
-        fuzzyLeft -= exact ? 0 : 1;
-        inspected.add(hit.id);
-
-        const detail = await this.api.getMedia(hit.id);
-        if (detail.media.imdbId === imdbId) {
-          LoadixIndexer.logger.debug(`Loadix matched "${hit.title}" for query "${query}" (${imdbId})`);
-          return detail;
-        }
-      }
+    const hit = (await this.api.search(imdbId)).find((h) => h.imdbId === imdbId);
+    if (!hit) {
+      return null;
     }
-
-    return null;
+    if (target.kind === 'movie') {
+      return { media: { id: hit.id, type: hit.type, imdbId, title: hit.title }, seasons: [] };
+    }
+    return this.api.getMedia(hit.id);
   }
 
   private async findMovieLinks(detail: LoadixMediaDetail): Promise<LoadixLink[]> {
@@ -217,9 +180,9 @@ export class LoadixIndexer implements Indexer {
   }
 
   /**
-   * Loadix has no per-link URL: every candidate points at the generic media page and
-   * the fetchr-grab handshake works off that page. Scope comes from the link's own
-   * season/episode fields, more reliable than its free-form `scope` label.
+   * Loadix has no per-link URL: every candidate points at the media page filtered on its
+   * release, and the fetchr-grab handshake works off that page. Scope comes from the link's
+   * own season/episode fields, more reliable than its free-form `scope` label.
    */
   private toCandidate(link: LoadixLink, mediaId: string, target: IndexerTarget): IndexerCandidate | null {
     const scope = linkScope(link, target);
@@ -230,7 +193,7 @@ export class LoadixIndexer implements Indexer {
 
     return {
       indexerName: this.name,
-      url: this.pageUrl(mediaId),
+      url: this.releaseUrl(mediaId, link, scope),
       scope,
       quality: mapQuality(link.quality),
       language: mapLanguage(link.language),
@@ -238,31 +201,6 @@ export class LoadixIndexer implements Indexer {
       sizeBytes: Number.isFinite(sizeBytes) ? sizeBytes : null,
     };
   }
-}
-
-/**
- * A French catalogue: the French title is its key, the original one is searchable too.
- * No "title year" variants: the year goes to the search endpoint as a filter.
- */
-function loadixQueries(titles: MediaTitles): string[] {
-  return buildSearchQueries([titles.frenchTitle, titles.originalTitle, titles.title], null);
-}
-
-function yearRange(titles: MediaTitles): YearRange | null {
-  return titles.year ? { from: titles.year - YEAR_TOLERANCE, to: titles.year + YEAR_TOLERANCE } : null;
-}
-
-function carriesOneOfTitles(hit: LoadixSearchHit, titles: MediaTitles): boolean {
-  const known = [titles.frenchTitle, titles.originalTitle, titles.title];
-  return [hit.title, hit.originalTitle, ...(hit.titleAlt ?? [])].some((candidate) =>
-    known.some((title) => isSameTitle(candidate, title)),
-  );
-}
-
-function rankHits(hits: LoadixSearchHit[], titles: MediaTitles): Array<{ hit: LoadixSearchHit; exact: boolean }> {
-  return hits
-    .map((hit) => ({ hit, exact: carriesOneOfTitles(hit, titles) }))
-    .sort((a, b) => Number(b.exact) - Number(a.exact));
 }
 
 function linkScope(link: LoadixLink, target: IndexerTarget): CandidateScope | null {
@@ -288,8 +226,8 @@ function isLighter(candidate: IndexerCandidate, incumbent: IndexerCandidate): bo
 }
 
 /**
- * Same page URL for every link: collapse candidates that are indistinguishable for the
- * planner, keeping the lightest release so a Blu-Ray pack never shadows a WEB one.
+ * Collapse candidates that are indistinguishable for the planner, keeping the lightest
+ * release (and its filtered URL) so a Blu-Ray pack never shadows a WEB one.
  */
 function dedupeCandidates(candidates: IndexerCandidate[]): IndexerCandidate[] {
   const byKey = new Map<string, IndexerCandidate>();
@@ -301,14 +239,4 @@ function dedupeCandidates(candidates: IndexerCandidate[]): IndexerCandidate[] {
     }
   }
   return [...byKey.values()];
-}
-
-function isPlausibleHit(hit: LoadixSearchHit, media: MediaTitles, acceptedTypes: string[]): boolean {
-  if (!acceptedTypes.includes(hit.type) || hit.hasLinks === false) {
-    return false;
-  }
-  if (media.year === null || hit.year === null || hit.year === undefined) {
-    return true;
-  }
-  return Math.abs(hit.year - media.year) <= YEAR_TOLERANCE;
 }
