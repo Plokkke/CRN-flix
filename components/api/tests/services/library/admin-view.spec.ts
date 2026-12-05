@@ -26,11 +26,11 @@ const NAMES: Record<string, string> = {
 function input(overrides: Partial<LibraryViewInput> = {}): LibraryViewInput {
   return {
     titles: [
-      { imdbId: 'tt1', section: 'movies' },
-      { imdbId: 'tt2', section: 'movies' },
-      { imdbId: 'tt3', section: 'movies' },
-      { imdbId: 'tt4', section: 'series' },
-      { imdbId: 'tt5', section: 'movies' },
+      { imdbId: 'tt1', section: 'movies', placedAt: new Date('2026-11-14T10:00:00Z') },
+      { imdbId: 'tt2', section: 'movies', placedAt: new Date('2026-11-20T10:00:00Z') },
+      { imdbId: 'tt3', section: 'movies', placedAt: new Date('2026-11-14T10:00:00Z') },
+      { imdbId: 'tt4', section: 'series', placedAt: new Date('2026-12-01T10:00:00Z') },
+      { imdbId: 'tt5', section: 'movies', placedAt: new Date('2026-11-25T10:00:00Z') },
     ],
     titleOf: (imdbId) => NAMES[imdbId] ?? imdbId,
     computedOf: (imdbId) =>
@@ -78,6 +78,30 @@ describe('selectRows', () => {
       'Le Dernier Tango à Paris',
       'Le Parrain',
     ]);
+    expect(titlesOf({ sort: 'title_desc' })).toEqual([
+      'Le Parrain',
+      'Le Dernier Tango à Paris',
+      'Élémentaire',
+      'Cars',
+      'Bluey',
+    ]);
+  });
+
+  it('sorts by date added, same-day titles by title', () => {
+    expect(titlesOf({ sort: 'recent' })).toEqual([
+      'Bluey',
+      'Élémentaire',
+      'Cars',
+      'Le Dernier Tango à Paris',
+      'Le Parrain',
+    ]);
+    expect(titlesOf({ sort: 'oldest' })).toEqual([
+      'Le Dernier Tango à Paris',
+      'Le Parrain',
+      'Cars',
+      'Élémentaire',
+      'Bluey',
+    ]);
   });
 
   it('filters by name (accents and case ignored, or the exact imdb id), type, shelf and state', () => {
@@ -93,7 +117,11 @@ describe('selectRows', () => {
 
   it('cuts the kept rows into pages and tells how many it kept', () => {
     const many = input({
-      titles: Array.from({ length: PAGE_SIZE + 5 }, (_unused, index) => ({ imdbId: `tt${index}`, section: 'movies' })),
+      titles: Array.from({ length: PAGE_SIZE + 5 }, (_unused, index) => ({
+        imdbId: `tt${index}`,
+        section: 'movies',
+        placedAt: new Date(0),
+      })),
     });
     const second = selectRows(buildLibraryView(many), { ...ALL, sort: 'title', page: 2 });
 

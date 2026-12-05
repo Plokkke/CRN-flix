@@ -17,6 +17,8 @@ export type LibraryRow = {
   imdbId: string;
   title: string;
   section: LibrarySection;
+  /** When the title entered the store (its first folder). */
+  placedAt: Date;
   /** What the rules alone decide, and why when they restrict it. */
   computed: { label: string; reasons: string[] };
   /** The admin's choice, which prevails over the rules. */
@@ -29,7 +31,7 @@ export type LibraryRow = {
 };
 
 export type LibraryViewInput = {
-  titles: { imdbId: string; section: LibrarySection }[];
+  titles: { imdbId: string; section: LibrarySection; placedAt: Date }[];
   titleOf: (imdbId: string) => string;
   computedOf: (imdbId: string) => Placement | null;
   overrides: ShelfOverride[];
@@ -59,7 +61,7 @@ function computedLabel(placement: Placement | null): LibraryRow['computed'] {
 /** One row per title of the store, in no particular order (see `selectRows`). */
 export function buildLibraryView(input: LibraryViewInput): LibraryRow[] {
   const choices = new Map(input.overrides.map((override) => [override.imdbId, override]));
-  return input.titles.map(({ imdbId, section }): LibraryRow => {
+  return input.titles.map(({ imdbId, section, placedAt }): LibraryRow => {
     const shared = input.sharedOf(imdbId);
     const personal = input.grantsOf(imdbId);
     const choice = choices.get(imdbId);
@@ -67,6 +69,7 @@ export function buildLibraryView(input: LibraryViewInput): LibraryRow[] {
       imdbId,
       title: input.titleOf(imdbId),
       section,
+      placedAt,
       computed: computedLabel(input.computedOf(imdbId)),
       choice: choice ? { shelf: choice.shelf, origin: choice.origin } : null,
       shared,
@@ -76,7 +79,7 @@ export function buildLibraryView(input: LibraryViewInput): LibraryRow[] {
   });
 }
 
-export const LIBRARY_SORTS = ['attention', 'title', 'shelf', 'rules'] as const;
+export const LIBRARY_SORTS = ['attention', 'title', 'title_desc', 'recent', 'oldest', 'shelf', 'rules'] as const;
 export const LIBRARY_STATES = ['unplaced', 'anomaly', 'restricted', 'imposed', 'personal'] as const;
 export const LIBRARY_SHELF_FILTERS = ['standard', 'kids', 'none'] as const;
 
@@ -116,6 +119,9 @@ const byTitle = (a: LibraryRow, b: LibraryRow): number => a.title.localeCompare(
 const SORTS: Record<LibraryFilter['sort'], (a: LibraryRow, b: LibraryRow) => number> = {
   attention: (a, b) => attentionRank(a) - attentionRank(b) || byTitle(a, b),
   title: byTitle,
+  title_desc: (a, b) => byTitle(b, a),
+  recent: (a, b) => b.placedAt.getTime() - a.placedAt.getTime() || byTitle(a, b),
+  oldest: (a, b) => a.placedAt.getTime() - b.placedAt.getTime() || byTitle(a, b),
   shelf: (a, b) => (a.shared ?? '~').localeCompare(b.shared ?? '~') || byTitle(a, b),
   rules: (a, b) => a.computed.label.localeCompare(b.computed.label, 'fr') || byTitle(a, b),
 };
