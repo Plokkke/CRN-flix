@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { SessionAuthRedirectFilter } from '@/filters/session-auth-redirect.filter';
 import { AdminSessionGuard } from '@/guards/admin-session.guard';
 import { ContextService } from '@/services/context';
-import { LibraryTitlesRepository, ShelfOverridesRepository } from '@/services/database/library';
+import { LibraryTitlesRepository, ShelfOverridesRepository, StoredLibraryTitle } from '@/services/database/library';
 import { MediasRepository } from '@/services/database/medias';
 import { PolicyExemptionsRepository } from '@/services/database/policy';
 import { UsersRepository } from '@/services/database/users';
@@ -59,6 +59,13 @@ const filterSchema = z.object({
   sort: z.enum(LIBRARY_SORTS).catch('attention'),
   page: z.coerce.number().int().min(1).catch(1),
 });
+
+/** One entry per title (a title may span folders), dated by the folder that came first. */
+const firstPlacements = (stored: StoredLibraryTitle[]): Map<string, StoredLibraryTitle> =>
+  stored.reduce((byImdb, title) => {
+    const known = byImdb.get(title.imdbId);
+    return known && known.placedAt <= title.placedAt ? byImdb : byImdb.set(title.imdbId, title);
+  }, new Map<string, StoredLibraryTitle>());
 
 const parseFilter = (query: unknown): LibraryFilter => filterSchema.parse(query ?? {});
 
@@ -156,7 +163,7 @@ export class LibraryAdminController {
   /** Every title and where it is, from a handful of batched reads: nothing is assessed here. */
   private async view(): Promise<{ rows: LibraryRow[]; users: { id: string; name: string }[] }> {
     const stored = await this.titles.list();
-    const titles = [...new Map(stored.map((title) => [title.imdbId, title])).values()];
+    const titles = [...firstPlacements(stored).values()];
     const [shelvesOf, overrides, grants, users, nameOf, placementOf] = await Promise.all([
       this.resolver.shelvesOf(stored, { assess: false }),
       this.overrides.listAll(),

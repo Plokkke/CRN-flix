@@ -11,6 +11,9 @@ export type LibraryTitle = {
   imdbId: string;
 };
 
+/** A title folder as stored, with when it entered the store. */
+export type StoredLibraryTitle = LibraryTitle & { placedAt: Date };
+
 export class LibraryTitlesRepository {
   constructor(private readonly pool: Pool) {}
 
@@ -34,15 +37,20 @@ export class LibraryTitlesRepository {
     );
   }
 
-  async list(): Promise<LibraryTitle[]> {
+  async list(): Promise<StoredLibraryTitle[]> {
     const result = await withDbRetry(
       () =>
-        this.pool.query<{ section: LibrarySection; folder: string; imdb_id: string }>(
-          `SELECT section, folder, imdb_id FROM library_titles ORDER BY section, folder`,
+        this.pool.query<{ section: LibrarySection; folder: string; imdb_id: string; placed_at: Date }>(
+          `SELECT section, folder, imdb_id, placed_at FROM library_titles ORDER BY section, folder`,
         ),
       { label: 'libraryTitles.list' },
     );
-    return result.rows.map((row) => ({ section: row.section, folder: row.folder, imdbId: row.imdb_id }));
+    return result.rows.map((row) => ({
+      section: row.section,
+      folder: row.folder,
+      imdbId: row.imdb_id,
+      placedAt: row.placed_at,
+    }));
   }
 }
 
