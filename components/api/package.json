@@ -24,6 +24,7 @@
     "test:mut": "stryker run"
   },
   "dependencies": {
+    "@crn-flix/admin-shell": "workspace:*",
     "@crn-flix/catalog-file": "workspace:*",
     "@crn-flix/catalog-trakt": "workspace:*",
     "@crn-flix/contracts": "workspace:*",

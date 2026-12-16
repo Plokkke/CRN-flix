@@ -5,6 +5,7 @@ import { WinstonModule } from 'nest-winston';
 import { configureAppModule } from '@/app.module';
 import { loadEnv } from '@/environment';
 import { installShutdownHandlers } from '@/helpers/shutdown';
+import { exposeAdminShell } from '@/services/admin-shell';
 import { logger } from '@/services/logger';
 import { routePluginLogsToNest } from '@/services/logger/plugins';
 
@@ -22,5 +23,6 @@ import { routePluginLogsToNest } from '@/services/logger/plugins';
   installShutdownHandlers(app);
 
   await app.init();
+  exposeAdminShell(app);
   await app.listen(env.server.port);
 })();

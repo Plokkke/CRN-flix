@@ -134,6 +134,7 @@ Channels: `request_created`, `request_status_changed`, `user_joined_request`, `u
 
 ## Important Notes
 
+- **Admin shell** (`libs/admin-shell`, `services/admin-shell.ts`, **read `knowledge/admin-shell.md` before using it**): an MCP (`run` / `query`) that runs JavaScript inside the live engine through Node's inspector, opened by SIGUSR1 for each call and closed after. Act through services, read before acting, no SQL writes unless asked, never replace a method.
 - Admin ticketing is **Discord**; any ClickUp references in older docs are obsolete.
 - Sync is activity-based to minimize Trakt API calls; Trakt responses cached keyed on activity timestamps.
 - The engine resets every user's Jellyfin Trakt plugin settings to `DEFAULT_TRAKT_PLUGIN_CONFIG` (scrobbling only; playback progress import skipped, everything else off) when it first resolves the plugin and on link.
