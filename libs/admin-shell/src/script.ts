@@ -28,9 +28,11 @@ export function runExpression(code: string): string {
     code,
     `const printed = [];
 const print = (...values) => { printed.push(values.length === 1 ? values[0] : values); };
-const result = await (async ({ get, list, require, query }, print) => {
+const { get, list, require, query } = shell;
+const guard = shell.guard ?? ((run) => run());
+const result = await guard(async () => {
 ${code}
-})(shell, print);
+});
 return toJsonText(printed.length ? { result, printed } : result, ${MAX_OUTPUT_LENGTH});`,
   );
 }
