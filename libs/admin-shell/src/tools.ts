@@ -11,7 +11,9 @@ export const SHELL_INSTRUCTIONS = `A JavaScript console inside a live production
 - Read before you act: first a script that shows what will be touched, then the script that acts, one action per script.
 - Act through the app's own services (get('ServiceName').method(...)): they keep the invariants. Write SQL only when asked.
 - Mutating in-memory state is for maintenance (clearing a cache); never replace a method: callbacks bound at boot keep the old one.
-- Never use the debugger (breakpoints freeze the process). Long work: start it without awaiting and check on it later.
+- Never use the debugger (breakpoints freeze the process). Long work: start it without awaiting and check on it later
+  (its rejection is caught and logged by the shell, not fatal).
+- Before acting on a request, check who wants it and why: the planner only plans what an admitted requester wants.
 - The repository's code is the reference: read the service before calling it.`;
 
 function timeoutOf(args: Record<string, unknown>): number {
@@ -39,7 +41,8 @@ export function shellTools(evaluate: Evaluate): ToolDefinition[] {
       description:
         'Runs JavaScript in the live process, as the body of an async function: `return` the result (serialized to JSON), ' +
         '`await` freely, `print(...)` adds notes. In scope: `get(name)` a singleton by provider/class name, `list()` every name, ' +
-        '`require` rooted at the app, `query(sql, params)` read-only SQL when offered. Every script is journaled in the app logs.',
+        '`require` rooted at the app, `query(sql, params)` read-only SQL when offered. Every script is journaled in the app logs. ' +
+        'A promise left running in the background that later rejects is logged, never fatal to the process.',
       inputSchema: {
         type: 'object',
         properties: { code: { type: 'string', description: 'Function body' }, timeoutSeconds: TIMEOUT_PROPERTY },

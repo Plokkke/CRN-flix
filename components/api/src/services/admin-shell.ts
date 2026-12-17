@@ -14,5 +14,9 @@ export function exposeAdminShell(app: INestApplication): void {
     instances: () => nestInstances(modules),
     audit: ({ tool, source }) => logger.warn(`Admin shell ${tool}:\n${source}`),
     query: readOnlyQuery(app.get<string, Pool>(SYNC_DATASOURCE)),
+    onBackgroundError: (error) =>
+      logger.error(
+        `Admin shell script left a rejected promise: ${error instanceof Error ? error.stack : String(error)}`,
+      ),
   });
 }

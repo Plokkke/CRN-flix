@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
 
+import { BackgroundErrorReport, createGuard, Guard } from './guard';
+
 /** The global the relay's scripts look for: the only thing a process adds to take part. */
 export const SHELL_GLOBAL = '__adminShell';
 
@@ -15,6 +17,8 @@ export type ShellHandle = {
   require: NodeJS.Require;
   audit(event: ShellEvent): void;
   query?(sql: string, params?: unknown[]): Promise<unknown[]>;
+  /** Runs a script so that a promise it leaves rejecting in the background is reported, never fatal. */
+  guard: Guard;
 };
 
 export type ShellOptions = {
@@ -22,6 +26,7 @@ export type ShellOptions = {
   audit: (event: ShellEvent) => void;
   query?: (sql: string, params?: unknown[]) => Promise<unknown[]>;
   requireFrom?: string;
+  onBackgroundError?: BackgroundErrorReport;
 };
 
 function indexByName(entries: Iterable<ShellNamedInstance>): Map<string, unknown[]> {
@@ -49,6 +54,9 @@ export function createShellHandle(options: ShellOptions): ShellHandle {
     require: createRequire(options.requireFrom ?? require.main?.filename ?? path.join(process.cwd(), 'index.js')),
     audit: options.audit,
     query: options.query,
+    guard: createGuard(
+      options.onBackgroundError ?? ((error) => console.error('Admin shell script left a rejected promise:', error)),
+    ),
   };
 }
 
