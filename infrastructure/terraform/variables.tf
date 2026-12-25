@@ -114,7 +114,7 @@ variable "fetchr_downloads_prefix" {
 variable "loadix" {
   description = "Loadix indexer hosts; null disables the indexer"
   type        = object({ api_host = string, site_host = string })
-  default     = { api_host = "https://api.loadix.fun", site_host = "https://loadix.fun" }
+  default     = { api_host = "https://api.loadix.cc", site_host = "https://loadix.cc" }
   nullable    = true
 }
 
