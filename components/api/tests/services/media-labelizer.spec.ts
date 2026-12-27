@@ -1,7 +1,7 @@
 import { MetadataSource } from '@crn-flix/contracts';
 import { JellyfinLayout } from '@crn-flix/layout-jellyfin';
 
-import { MediaIdentity, MediaLabelizerService, PlacementTakenError } from '@/services/media-labelizer';
+import { MediaIdentity, MediaLabelizerService } from '@/services/media-labelizer';
 
 const config = {
   downloads: '/data/downloads',
@@ -101,7 +101,7 @@ describe('MediaLabelizerService.move', () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it('never replaces a file already at the destination, and leaves the download in place', async () => {
+  it('replaces a file already at the destination: the new download wins', async () => {
     const fs = await import('fs/promises');
     const os = await import('os');
     const path = await import('path');
@@ -119,10 +119,11 @@ describe('MediaLabelizerService.move', () => {
     await fs.mkdir(folder, { recursive: true });
     await fs.writeFile(path.join(folder, `${file}.mkv`), 'corrected');
 
-    await expect(service.move(source, { ...frenchMovie, confidence: 1 } as never)).rejects.toThrow(PlacementTakenError);
+    await service.move(source, { ...frenchMovie, confidence: 1 } as never);
 
-    await expect(fs.readFile(path.join(folder, `${file}.mkv`), 'utf8')).resolves.toBe('corrected');
-    await expect(fs.readFile(source, 'utf8')).resolves.toBe('new');
+    await expect(fs.readFile(path.join(folder, `${file}.mkv`), 'utf8')).resolves.toBe('new');
+    await expect(fs.access(source)).rejects.toThrow();
+    await expect(fs.readdir(folder)).resolves.toEqual([`${file}.mkv`]);
     await fs.rm(root, { recursive: true, force: true });
   });
 });

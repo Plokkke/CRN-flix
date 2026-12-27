@@ -1,4 +1,3 @@
-import { constants } from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
@@ -28,14 +27,6 @@ export type PlacedTitle = { imdbId: string; section: LibrarySection; folder: str
 export type PlacementResult = {
   destinationPath: string;
 };
-
-/** The placement target is already a file: replacing it could lose a corrected or better copy. */
-export class PlacementTakenError extends Error {
-  constructor(readonly destinationPath: string) {
-    super(`Destination already taken, nothing replaced: ${destinationPath}`);
-    this.name = 'PlacementTakenError';
-  }
-}
 
 const exists = (target: string): Promise<boolean> =>
   fs.access(target).then(
@@ -86,7 +77,10 @@ export class MediaLabelizerService {
     return path.join(folderName, `${fileName}${path.extname(sourcePath)}`);
   }
 
-  /** Never replaces a file: a target already taken fails the placement, the admin decides. */
+  /**
+   * The new download wins: a file already at the destination is replaced (a better copy fetched
+   * on purpose, or the same episode coming back with a pack). The swap is atomic.
+   */
   async move(sourcePath: string, identity: MediaIdentity): Promise<void> {
     const canonical = await this.toCanonicalIdentity(identity);
     const destinationPath = this.destinationFor(sourcePath, canonical);
@@ -94,7 +88,7 @@ export class MediaLabelizerService {
     MediaLabelizerService.logger.log(`Moving "${path.basename(sourcePath)}" → "${destinationPath}"`);
     await fs.mkdir(path.dirname(destinationPath), { recursive: true });
     if (await exists(destinationPath)) {
-      throw new PlacementTakenError(destinationPath);
+      MediaLabelizerService.logger.warn(`Replacing the file already placed at ${destinationPath}`);
     }
     await this.transfer(sourcePath, destinationPath);
 
@@ -116,12 +110,12 @@ export class MediaLabelizerService {
     MediaLabelizerService.logger.log(
       `Cross-device move, copying ${sourcePath} (this may take a while for large files)`,
     );
+    const partial = `${destinationPath}.partial`;
     try {
-      await fs.copyFile(sourcePath, destinationPath, constants.COPYFILE_EXCL);
+      await fs.copyFile(sourcePath, partial);
+      await fs.rename(partial, destinationPath);
     } catch (copyErr) {
-      if ((copyErr as NodeJS.ErrnoException).code !== 'EEXIST') {
-        await fs.unlink(destinationPath).catch(() => {});
-      }
+      await fs.unlink(partial).catch(() => {});
       throw copyErr;
     }
     await fs.unlink(sourcePath);
