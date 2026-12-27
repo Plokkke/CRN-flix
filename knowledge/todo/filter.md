@@ -131,7 +131,7 @@ interface PolicyKind<Params, Entry> {
 
 | Plugin | Paramètres | Entrées |
 |---|---|---|
-| `credits` | départements / jobs visés, seuil d'épisodes pour une série | personne : réf. et nom, rien d'autre |
+| `credits` | départements / jobs visés, seuil d'épisodes pour une série, rôles de voix comptés ou ignorés | personne : réf. et nom, rien d'autre |
 | `adult` | certifications considérées comme adultes par pays | — |
 | `attributes` | conditions sur certification, durée, année, genre, pays, langue d'origine (sert aussi à définir `kids`) | — |
 | `titles` | — | titre : imdb id, motif (refuser un titre précis, sans critère général) |
