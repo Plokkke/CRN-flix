@@ -416,16 +416,20 @@ export class TraktApi {
     });
   }
 
-  /** The released titles of one of the user's own lists, by its name (case ignored); empty without such a list. */
-  async requestUserList(user: UserAuthCtxt, listName: string): Promise<ReleasedMedia[]> {
+  /**
+   * The released titles of the user's own lists whose name starts with `prefix` (case ignored):
+   * a list holds a limited number of titles, so one purpose may take several.
+   */
+  async requestUserLists(user: UserAuthCtxt, prefix: string): Promise<ReleasedMedia[]> {
     return this.withCache(user, ActivityType.Listed, async () => {
       const headers = { Authorization: getAuthorization(user) };
-      const { data: lists } = await this.api.get<unknown>('/users/me/lists', { headers });
-      const list = userListSchema
+      const { data } = await this.api.get<unknown>('/users/me/lists', { headers });
+      const lists = userListSchema
         .array()
-        .parse(lists)
-        .find(({ name }) => name.toLowerCase() === listName.toLowerCase());
-      return list ? releasedOnly(await this.requestListItems(headers, list.ids.slug)) : [];
+        .parse(data)
+        .filter(({ name }) => name.toLowerCase().startsWith(prefix.toLowerCase()));
+      const items = await Promise.all(lists.map((list) => this.requestListItems(headers, list.ids.slug)));
+      return releasedOnly(items.flat());
     });
   }
 

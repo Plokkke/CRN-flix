@@ -166,7 +166,7 @@ describe('TraktApi new airings', () => {
   });
 });
 
-describe('TraktApi personal list', () => {
+describe('TraktApi personal lists', () => {
   const movie = (trakt: number, released: string | null) => ({
     type: 'movie',
     movie: {
@@ -187,7 +187,18 @@ describe('TraktApi personal list', () => {
   beforeEach(() =>
     get.mockImplementation((url: string, config: { params?: { page: number } }) => {
       if (url === '/users/me/lists') {
-        return Promise.resolve({ status: 200, data: [{ name: 'CRN-Flix', ids: { slug: 'crn' } }], headers: {} });
+        return Promise.resolve({
+          status: 200,
+          data: [
+            { name: 'CRN-Flix', ids: { slug: 'crn' } },
+            { name: 'crn-flix enfants', ids: { slug: 'kids' } },
+            { name: 'Autre', ids: { slug: 'autre' } },
+          ],
+          headers: {},
+        });
+      }
+      if (url.startsWith('/users/me/lists/kids/items/')) {
+        return Promise.resolve({ status: 200, data: [movie(5, '2020-01-01')], headers: {} });
       }
       return url.startsWith('/users/me/lists/crn/items/')
         ? Promise.resolve({
@@ -199,13 +210,13 @@ describe('TraktApi personal list', () => {
     }),
   );
 
-  it('reads every page of the list, whatever the case of its name, released titles only', async () => {
-    const medias = await buildApi().requestUserList(user, 'crn-flix');
+  it('reads every page of every list named so, whatever the case, released titles only', async () => {
+    const medias = await buildApi().requestUserLists(user, 'crn-flix');
 
-    expect(medias.map((media) => media.type === 'movie' && media.movie.title)).toEqual(['M1', 'M3']);
+    expect(medias.map((media) => media.type === 'movie' && media.movie.title)).toEqual(['M1', 'M3', 'M5']);
   });
 
   it('is empty for a user without such a list', async () => {
-    await expect(buildApi().requestUserList(user, 'other')).resolves.toEqual([]);
+    await expect(buildApi().requestUserLists(user, 'none')).resolves.toEqual([]);
   });
 });

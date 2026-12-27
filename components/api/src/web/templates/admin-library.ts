@@ -297,7 +297,7 @@ export const adminLibraryTemplate = (params: AdminLibraryParams): string => {
     <h2>📚 Bibliothèque</h2>
     <p class="hint">Le choix de l’admin fait foi sur les règles. Un titre ajouté à l’étagère personnelle d’un abonné y apparaît sans quitter les étagères partagées.</p>
     ${unplaced > 0 ? `<p><a href="/admin/library?state=unplaced">${pill(`${unplaced} titre(s) sur aucune étagère`, 'warning')}</a></p>` : ''}
-    ${recyclable > 0 ? `<p><a href="/admin/library?state=recyclable">${pill(`${recyclable} titre(s) recyclable(s)`, 'info')}</a> <span class="hint">Plus demandés par personne ; rien n’est supprimé. Pour garder un titre, l’ajouter à sa liste Trakt « crn-flix ».</span></p>` : ''}
+    ${recyclable > 0 ? `<p><a href="/admin/library?state=recyclable">${pill(`${recyclable} titre(s) recyclable(s)`, 'info')}</a> <span class="hint">Plus demandés par personne ; rien n’est supprimé. Pour garder un titre, l’ajouter à une liste Trakt de l’admin dont le nom commence par « crn-flix ».</span></p>` : ''}
     ${filterForm(filter)}
     <div id="library-flash">${flash(params.flashMessage, params.flashError)}</div>
     <div id="library-results">
