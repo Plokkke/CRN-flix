@@ -35,9 +35,13 @@ const RENEW_BEFORE_MS = 24 * 60 * 60 * 1000;
 
 const ACTIVITIES_BY_REASON: Record<RequestReason, string[]> = {
   [RequestReason.Watchlisted]: ['watchlist.updated_at'],
+  [RequestReason.Listed]: ['lists.updated_at'],
   [RequestReason.HighRated]: ['movies.rated_at', 'episodes.rated_at', 'shows.rated_at', 'seasons.rated_at'],
   [RequestReason.Progress]: ['shows.hidden_at', 'shows.dropped_at', 'movies.watched_at', 'episodes.watched_at'],
 };
+
+/** The personal list whose titles are wanted for good: requested when missing, never recycled. */
+const KEEP_LIST = 'crn-flix';
 
 /** Completed or dropped: the show only ever contributes deferred urgency. */
 const COMPLETED: Playhead = { nextSeason: null, nextEpisode: null };
@@ -93,6 +97,7 @@ export class TraktCatalog implements Catalog {
 
   private readonly fetchByReason: Record<RequestReason, (auth: UserAuthCtxt) => Promise<CatalogItem[]>> = {
     [RequestReason.Watchlisted]: async (auth) => this.expand(await this.api.requestUserWatchlist(auth, true)),
+    [RequestReason.Listed]: async (auth) => this.expand(await this.api.requestUserList(auth, KEEP_LIST)),
     [RequestReason.HighRated]: async (auth) =>
       this.expand(await this.api.getHighRatedMedias(auth, this.config.ratingThreshold)),
     [RequestReason.Progress]: async (auth) => this.expandProgressShows(await this.api.getWatchingShows(auth)),

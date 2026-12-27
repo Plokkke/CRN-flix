@@ -10,7 +10,7 @@ const lastActivities = {
   episodes: { watched_at: NOW, rated_at: null },
   shows: { rated_at: null, hidden_at: NOW, dropped_at: NOW },
   seasons: { rated_at: null, hidden_at: null },
-  lists: { liked_at: null },
+  lists: { updated_at: null },
   watchlist: { updated_at: null },
   favorites: { updated_at: null },
 };
@@ -163,5 +163,49 @@ describe('TraktApi new airings', () => {
     RESPONSES['/shows/3/progress/watched'] = { ...progress, aired: 4, completed: 2 };
 
     expect((await api.getWatchingShows(user)).map((w) => w.show.title)).toEqual(['Caught up']);
+  });
+});
+
+describe('TraktApi personal list', () => {
+  const movie = (trakt: number, released: string | null) => ({
+    type: 'movie',
+    movie: {
+      title: `M${trakt}`,
+      year: 2020,
+      ids: { trakt, slug: `m${trakt}`, imdb: `tt${trakt}` },
+      released,
+      runtime: 100,
+      overview: null,
+      status: null,
+    },
+  });
+  const pages = [
+    [movie(1, '2020-01-01'), movie(2, '2999-01-01')],
+    [movie(3, '2020-01-01'), movie(4, null)],
+  ];
+
+  beforeEach(() =>
+    get.mockImplementation((url: string, config: { params?: { page: number } }) => {
+      if (url === '/users/me/lists') {
+        return Promise.resolve({ status: 200, data: [{ name: 'CRN-Flix', ids: { slug: 'crn' } }], headers: {} });
+      }
+      return url.startsWith('/users/me/lists/crn/items/')
+        ? Promise.resolve({
+            status: 200,
+            data: pages[config.params!.page - 1],
+            headers: { 'x-pagination-page-count': '2' },
+          })
+        : respond(url);
+    }),
+  );
+
+  it('reads every page of the list, whatever the case of its name, released titles only', async () => {
+    const medias = await buildApi().requestUserList(user, 'crn-flix');
+
+    expect(medias.map((media) => media.type === 'movie' && media.movie.title)).toEqual(['M1', 'M3']);
+  });
+
+  it('is empty for a user without such a list', async () => {
+    await expect(buildApi().requestUserList(user, 'other')).resolves.toEqual([]);
   });
 });

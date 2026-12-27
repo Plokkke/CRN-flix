@@ -10,6 +10,7 @@ import {
   SHELF_LABELS,
 } from '@/services/library/admin-view';
 import { adminPage } from '@/web/templates/admin-page';
+import { externalLink, traktLink } from '@/web/templates/request-widgets';
 
 const TYPE_LABELS: Record<string, string> = { movies: 'Film', series: 'Série' };
 
@@ -19,6 +20,8 @@ const STATE_LABELS: Record<string, string> = {
   restricted: 'Restreint par les règles',
   imposed: 'Étagère imposée',
   personal: 'Sur une étagère personnelle',
+  recyclable: 'Recyclable (plus demandé par personne)',
+  'let-go': 'Recyclable, demandé autrefois',
 };
 
 const SORT_LABELS: Record<string, string> = {
@@ -242,8 +245,19 @@ function pager(filter: LibraryFilter, total: number): string {
     <span class="hint">Page ${filter.page} / ${pages}</span>${filter.page < pages ? link(filter.page + 1, 'Suivante →') : ''}</div>`;
 }
 
-const addedOn = (row: LibraryRow): string =>
-  `ajouté le ${row.placedAt.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}`;
+const day = (date: Date): string => date.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+
+const addedOn = (row: LibraryRow): string => `ajouté le ${day(row.placedAt)}`;
+
+/** Where the admin adds the title to the keep list; a title never synced opens Trakt's search. */
+const catalogLink = (row: LibraryRow): string =>
+  traktLink(row.section === 'series' ? 'show' : 'movie', row.traktSlug) ||
+  externalLink(`https://app.trakt.tv/search?q=${encodeURIComponent(row.title)}`, 'trakt ↗');
+
+const recyclableHint = ({ recyclable }: LibraryRow): string =>
+  recyclable
+    ? `<div>${pill('Recyclable', 'warning')}<span class="hint">depuis le ${day(recyclable.since)}${recyclable.onceRequested ? ' · demandé autrefois' : ''}</span></div>`
+    : '';
 
 const episodesLink = (row: LibraryRow): string =>
   row.section === 'series' ? ` · <a href="/admin/library/${encodeURIComponent(row.imdbId)}/episodes">Épisodes</a>` : '';
@@ -251,7 +265,7 @@ const episodesLink = (row: LibraryRow): string =>
 /** One title's line; also sent alone after a chip, which replaces only that line. */
 export const libraryRow = (row: LibraryRow, users: { id: string; name: string }[], view: string): string =>
   `<tr data-imdb-id="${escapeHtml(row.imdbId)}"${row.unplaced ? ' class="unplaced"' : ''}>
-    <td>${escapeHtml(row.title)}<div class="hint">${TYPE_LABELS[row.section] ?? row.section} · <a href="https://www.imdb.com/title/${encodeURIComponent(row.imdbId)}/">${escapeHtml(row.imdbId)}</a> · ${addedOn(row)}${episodesLink(row)}</div></td>
+    <td>${escapeHtml(row.title)}<div class="hint">${TYPE_LABELS[row.section] ?? row.section} · <a href="https://www.imdb.com/title/${encodeURIComponent(row.imdbId)}/">${escapeHtml(row.imdbId)}</a> · ${catalogLink(row)} · ${addedOn(row)}${episodesLink(row)}</div>${recyclableHint(row)}</td>
     <td>${computedCell(row)}</td>
     <td>${placementCell(row)}${sharedChips(row, view)}</td>
     <td>${personalChips(row, users, view)}</td>
@@ -268,19 +282,22 @@ export type AdminLibraryParams = {
   total: number;
   /** Titles on no shelf in the whole store, whatever the filter. */
   unplaced: number;
+  /** Titles nobody wants anymore in the whole store, whatever the filter. */
+  recyclable: number;
   users: { id: string; name: string }[];
   flashMessage?: string;
   flashError?: boolean;
 };
 
 export const adminLibraryTemplate = (params: AdminLibraryParams): string => {
-  const { unplaced, filter } = params;
+  const { unplaced, recyclable, filter } = params;
   const view = viewInput(filter);
   const rows = params.rows.map((row) => libraryRow(row, params.users, view)).join('');
   const content = `
     <h2>📚 Bibliothèque</h2>
     <p class="hint">Le choix de l’admin fait foi sur les règles. Un titre ajouté à l’étagère personnelle d’un abonné y apparaît sans quitter les étagères partagées.</p>
     ${unplaced > 0 ? `<p><a href="/admin/library?state=unplaced">${pill(`${unplaced} titre(s) sur aucune étagère`, 'warning')}</a></p>` : ''}
+    ${recyclable > 0 ? `<p><a href="/admin/library?state=recyclable">${pill(`${recyclable} titre(s) recyclable(s)`, 'info')}</a> <span class="hint">Plus demandés par personne ; rien n’est supprimé. Pour garder un titre, l’ajouter à sa liste Trakt « crn-flix ».</span></p>` : ''}
     ${filterForm(filter)}
     <div id="library-flash">${flash(params.flashMessage, params.flashError)}</div>
     <div id="library-results">

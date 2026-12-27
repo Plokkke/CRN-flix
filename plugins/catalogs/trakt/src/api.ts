@@ -23,6 +23,7 @@ import {
   seasonEpisodeSchema,
   seasonSchema,
   showDetailsSchema,
+  userListSchema,
   userSettingsSchema,
   watchedShowSchema,
 } from './schemas';
@@ -52,7 +53,7 @@ const ACTIVITY_PATHS_BY_TYPE: Record<ActivityType, string[]> = {
   [ActivityType.Rated]: ['movies.rated_at', 'episodes.rated_at', 'shows.rated_at', 'seasons.rated_at'],
   [ActivityType.Hidden]: ['shows.hidden_at', 'seasons.hidden_at', 'movies.hidden_at', 'episodes.hidden_at'],
   [ActivityType.Dropped]: ['shows.dropped_at'],
-  [ActivityType.Listed]: ['lists.liked_at'],
+  [ActivityType.Listed]: ['lists.updated_at'],
   [ActivityType.Watchlisted]: ['watchlist.updated_at'],
   [ActivityType.Favorited]: ['favorites.updated_at'],
 };
@@ -64,6 +65,20 @@ const ACTIVITY_BY_HIDDEN_SECTION: Record<HiddenSection, ActivityType> = {
   progress_watched: ActivityType.Hidden,
   dropped: ActivityType.Dropped,
 };
+
+/** A list may also hold people: only what can be watched is asked for. */
+const LIST_ITEM_TYPES = Object.values(TraktMediaType).join(',');
+const LIST_PAGE_SIZE = 250;
+
+function releasedOnly(items: unknown): ReleasedMedia[] {
+  return mediaDetailsSchema
+    .array()
+    .parse(items)
+    .filter((media: MediaDetails) => {
+      const releasedAt = media.type === TraktMediaType.Movie ? media.movie.released : media.show.first_aired;
+      return !!releasedAt && releasedAt <= DateTime.now();
+    });
+}
 
 export const configSchema = z.object({
   host: z.string(),
@@ -397,36 +412,34 @@ export class TraktApi {
         headers: { Authorization: `Bearer ${user.accessToken}` },
         params: released ? { extended: 'full' } : {},
       });
-      if (released) {
-        const medias = mediaDetailsSchema.array().parse(response.data);
-        return medias.filter((media: MediaDetails) => {
-          if (media.type === TraktMediaType.Movie) {
-            return media.movie.released !== null && media.movie.released <= DateTime.now();
-          } else {
-            return !!media.show.first_aired && media.show.first_aired <= DateTime.now();
-          }
-        });
-      } else {
-        return z.array(mediaSchema).parse(response.data);
-      }
+      return released ? releasedOnly(response.data) : z.array(mediaSchema).parse(response.data);
     });
   }
 
-  async requestUserList(user: UserAuthCtxt, listName: string): Promise<Media[]> {
+  /** The released titles of one of the user's own lists, by its name (case ignored); empty without such a list. */
+  async requestUserList(user: UserAuthCtxt, listName: string): Promise<ReleasedMedia[]> {
     return this.withCache(user, ActivityType.Listed, async () => {
-      const listsResponse = await this.api.get<{ name: string; ids: { slug: string } }[]>('/users/me/lists', {
-        headers: { Authorization: getAuthorization(user) },
-      });
-      const list = listsResponse.data.find((list) => list.name === listName);
-      if (!list) {
-        return [];
-      }
-
-      const listItemsResponse = await this.api.get<unknown>(`/users/me/lists/${list.ids.slug}/items`, {
-        headers: { Authorization: getAuthorization(user) },
-      });
-      return mediaSchema.array().parse(listItemsResponse.data);
+      const headers = { Authorization: getAuthorization(user) };
+      const { data: lists } = await this.api.get<unknown>('/users/me/lists', { headers });
+      const list = userListSchema
+        .array()
+        .parse(lists)
+        .find(({ name }) => name.toLowerCase() === listName.toLowerCase());
+      return list ? releasedOnly(await this.requestListItems(headers, list.ids.slug)) : [];
     });
+  }
+
+  /** Every page: a list read halfway would let go of the titles it missed. */
+  private async requestListItems(headers: Record<string, string>, slug: string): Promise<unknown[]> {
+    const requestPage = async (page: number) =>
+      this.api.get<unknown[]>(`/users/me/lists/${slug}/items/${LIST_ITEM_TYPES}`, {
+        headers,
+        params: { extended: 'full', page, limit: LIST_PAGE_SIZE },
+      });
+    const first = await requestPage(1);
+    const pageCount = Number(first.headers['x-pagination-page-count'] ?? 1);
+    const others = await Promise.all(range(2, pageCount + 1).map(requestPage));
+    return [first, ...others].flatMap(({ data }) => data);
   }
 
   /**

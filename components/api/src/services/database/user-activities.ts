@@ -32,7 +32,7 @@ export class UserActivitiesRepository {
 
     const lastSyncDates: UserActivity = {
       WATCHLISTED: null,
-      // LISTED: null,
+      LISTED: null,
       PROGRESS: null,
       HIGH_RATED: null,
     };

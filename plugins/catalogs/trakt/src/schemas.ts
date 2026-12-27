@@ -159,6 +159,9 @@ export const listedAttrsSchema = z.intersection(
   }),
 );
 
+/** One of the user's own lists. */
+export const userListSchema = z.object({ name: z.string(), ids: z.object({ slug: z.string() }) });
+
 export const ratedMediaSchema = z.intersection(
   mediaSchema,
   z.object({
@@ -267,7 +270,7 @@ export const lastActivitiesSchema = z.object({
     hidden_at: isoDateSchema.nullable(),
   }),
   lists: z.object({
-    liked_at: isoDateSchema.nullable(),
+    updated_at: isoDateSchema.nullable(),
   }),
   watchlist: z.object({
     updated_at: isoDateSchema.nullable(),

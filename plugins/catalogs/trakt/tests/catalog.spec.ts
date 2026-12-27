@@ -31,6 +31,7 @@ function buildApi() {
     ]),
     getWatchingShows: jest.fn().mockResolvedValue([]),
     requestUserWatchlist: jest.fn().mockResolvedValue([]),
+    requestUserList: jest.fn().mockResolvedValue([]),
     getHighRatedMedias: jest.fn().mockResolvedValue([]),
     getLastActivities: jest.fn().mockResolvedValue({}),
     getLatestFollowedAiring: jest.fn().mockResolvedValue(null),
@@ -59,6 +60,14 @@ describe('TraktCatalog', () => {
       expect(items.every((m) => m.runtimeMinutes === 50 && m.imdbId === 'tt14688458')).toBe(true);
       expect(items[0].catalogSlug).toBe('silo');
       expect(api.requestUserWatchlist).toHaveBeenCalledWith({ id: 'user-1', accessToken: 'tok' }, true);
+    });
+
+    it('asks for the titles of the keep list', async () => {
+      const { api, catalog } = buildCatalog();
+      api.requestUserList.mockResolvedValue([{ type: 'show', show }]);
+
+      await expect(catalog.listRequests(account, RequestReason.Listed)).resolves.toHaveLength(5);
+      expect(api.requestUserList).toHaveBeenCalledWith(expect.anything(), 'crn-flix');
     });
 
     it('expands a show in progress entirely, not a window from the playhead', async () => {

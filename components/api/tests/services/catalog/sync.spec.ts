@@ -48,7 +48,7 @@ function buildStubs() {
       list: jest.fn().mockResolvedValue([{ user: USER, account: { userRef: 'u1', credentials: { token: 't' } } }]),
     },
     userActivitiesRepository: {
-      getForUserId: jest.fn().mockResolvedValue({ WATCHLISTED: null, PROGRESS: null, HIGH_RATED: null }),
+      getForUserId: jest.fn().mockResolvedValue({ WATCHLISTED: null, LISTED: null, PROGRESS: null, HIGH_RATED: null }),
       upsert: jest.fn().mockResolvedValue(undefined),
     },
     mediasRepository: {
@@ -156,11 +156,13 @@ describe('CatalogSyncService', () => {
     const syncedNow = DateTime.fromJSDate(now);
     stubs.userActivitiesRepository.getForUserId.mockResolvedValue({
       WATCHLISTED: syncedNow,
+      LISTED: syncedNow,
       PROGRESS: syncedNow,
       HIGH_RATED: syncedNow,
     });
     stubs.catalog.lastActivity.mockResolvedValue({
       [RequestReason.Watchlisted]: new Date(now.getTime() + 60_000),
+      [RequestReason.Listed]: new Date(now.getTime() - 60_000),
       [RequestReason.Progress]: new Date(now.getTime() - 60_000),
       [RequestReason.HighRated]: new Date(now.getTime() - 60_000),
     });

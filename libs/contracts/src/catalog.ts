@@ -2,10 +2,12 @@ import { MediaItem, Playhead } from './media';
 
 /**
  * Why a user wants a media. A catalog maps its own signals onto these:
- * a watchlist, a show being watched, a rating high enough to keep it.
+ * a watchlist, a list of titles to keep for good, a show being watched, a rating high enough
+ * to keep it. A title of the store nobody has any reason for can be recycled.
  */
 export enum RequestReason {
   Watchlisted = 'WATCHLISTED',
+  Listed = 'LISTED',
   Progress = 'PROGRESS',
   HighRated = 'HIGH_RATED',
 }

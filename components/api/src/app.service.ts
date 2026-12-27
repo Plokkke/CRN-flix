@@ -19,6 +19,7 @@ import {
   DownloadJobStatusChangedEvent,
 } from '@/services/database/download-jobs';
 import { PlannedDownloadEvents, PlannedDownloadsRepository } from '@/services/database/planned-downloads';
+import { RecyclableTitlesRepository } from '@/services/database/recyclable';
 import {
   RequestCreatedEvent,
   RequestEntity,
@@ -82,6 +83,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     private readonly policyGate: PolicyGate,
     private readonly policyRefusalNotices: PolicyRefusalNotices,
     private readonly libraryShelves: LibraryShelves,
+    private readonly recyclableTitles: RecyclableTitlesRepository,
     private readonly redelivery: NotificationRedeliveryService,
     private readonly scheduledAnnouncements: ScheduledAnnouncementsService,
   ) {}
@@ -145,6 +147,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     this.isRunning = true;
     try {
       await this.catalogSync.sync();
+      await this.recyclableTitles.refresh();
     } catch (error) {
       AppService.logger.error(`Sync failed: ${error instanceof Error ? error.message : error}`);
       if (error instanceof Error && error.stack) {

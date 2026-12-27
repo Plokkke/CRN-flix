@@ -2,6 +2,7 @@ import { LibrarySection } from '@crn-flix/contracts';
 import { Placement } from '@crn-flix/policy';
 
 import { ShelfOverride } from '@/services/database/library';
+import { RecyclableTitle } from '@/services/database/recyclable';
 
 /** The shared shelves the admin can choose, plus `none`: off the shared shelves, personal shelves only. */
 export const SHELF_CHOICES = ['standard', 'kids', 'none'] as const;
@@ -28,6 +29,9 @@ export type LibraryRow = {
   personal: { userId: string; name: string }[];
   /** On no shelf at all: the file sits in the store, nobody sees it. */
   unplaced: boolean;
+  traktSlug: string | null;
+  /** Nobody wants it anymore: since when, and whether a subscriber once did. */
+  recyclable: Pick<RecyclableTitle, 'since' | 'onceRequested'> | null;
 };
 
 export type LibraryViewInput = {
@@ -40,6 +44,8 @@ export type LibraryViewInput = {
   /** Users granted the title (it is on their personal shelf, unless they see it on a shared one). */
   grantsOf: (imdbId: string) => string[];
   userNameOf: (userId: string) => string;
+  slugOf: (imdbId: string) => string | null;
+  recyclableOf: (imdbId: string) => LibraryRow['recyclable'];
 };
 
 function computedLabel(placement: Placement | null): LibraryRow['computed'] {
@@ -75,12 +81,22 @@ export function buildLibraryView(input: LibraryViewInput): LibraryRow[] {
       shared,
       personal: personal.map((userId) => ({ userId, name: input.userNameOf(userId) })),
       unplaced: shared === null && personal.length === 0,
+      traktSlug: input.slugOf(imdbId),
+      recyclable: input.recyclableOf(imdbId),
     };
   });
 }
 
 export const LIBRARY_SORTS = ['attention', 'title', 'title_desc', 'recent', 'oldest', 'shelf', 'rules'] as const;
-export const LIBRARY_STATES = ['unplaced', 'anomaly', 'restricted', 'imposed', 'personal'] as const;
+export const LIBRARY_STATES = [
+  'unplaced',
+  'anomaly',
+  'restricted',
+  'imposed',
+  'personal',
+  'recyclable',
+  'let-go',
+] as const;
 export const LIBRARY_SHELF_FILTERS = ['standard', 'kids', 'none'] as const;
 
 export type LibraryFilter = {
@@ -108,6 +124,8 @@ const STATE_TESTS: Record<(typeof LIBRARY_STATES)[number], (row: LibraryRow) => 
   restricted: isRestricted,
   imposed: (row) => row.choice !== null,
   personal: (row) => row.personal.length > 0,
+  recyclable: (row) => row.recyclable !== null,
+  'let-go': (row) => row.recyclable?.onceRequested ?? false,
 };
 
 /** What needs the admin first: on no shelf, held by an anomaly, restricted, imposed by hand, then the rest. */

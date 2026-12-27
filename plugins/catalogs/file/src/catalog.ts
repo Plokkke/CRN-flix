@@ -82,7 +82,7 @@ function expand(item: FileItem): CatalogItem[] {
  */
 export class FileCatalog implements Catalog, CatalogAccountSource {
   readonly name = 'file';
-  readonly reasons = [RequestReason.Watchlisted, RequestReason.Progress, RequestReason.HighRated] as const;
+  readonly reasons = Object.values(RequestReason);
 
   constructor(private readonly path: string) {}
 
