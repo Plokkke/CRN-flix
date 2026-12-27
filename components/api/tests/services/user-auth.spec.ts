@@ -16,6 +16,7 @@ const USER: UserEntity = {
   messagingId: 'alice@example.com',
   adminDiscordId: null,
   guest: false,
+  availabilityNotices: true,
   status: UserStatus.Active,
   createdAt: new Date(),
   updatedAt: new Date(),

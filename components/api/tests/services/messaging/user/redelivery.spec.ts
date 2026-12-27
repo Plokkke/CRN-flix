@@ -5,9 +5,14 @@ import { AllUserMessaging } from '@/services/messaging/user/all';
 import { NotificationRedeliveryService } from '@/services/messaging/user/redelivery';
 
 const pending = { userId: 'u1', mediaId: 'm1', status: RequestStatus.Fulfilled };
-const user = { id: 'u1', messagingKey: 'email', messagingId: 'antoine@test' };
+const user = { id: 'u1', messagingKey: 'email', messagingId: 'antoine@test', availabilityNotices: true };
 
-function build(mode: 'send' | 'dry-run', requestStatus = RequestStatus.Fulfilled, quietUntil: Date | null = null) {
+function build(
+  mode: 'send' | 'dry-run',
+  requestStatus = RequestStatus.Fulfilled,
+  quietUntil: Date | null = null,
+  availabilityNotices = true,
+) {
   const notifications = {
     listPending: jest.fn().mockResolvedValue([pending]),
     discard: jest.fn().mockResolvedValue(undefined),
@@ -17,7 +22,7 @@ function build(mode: 'send' | 'dry-run', requestStatus = RequestStatus.Fulfilled
   const service = new NotificationRedeliveryService(
     notifications as unknown as UserNotificationsRepository,
     { get: jest.fn().mockResolvedValue(request) } as unknown as RequestsRepository,
-    { get: jest.fn().mockResolvedValue(user) } as unknown as UsersRepository,
+    { get: jest.fn().mockResolvedValue({ ...user, availabilityNotices }) } as unknown as UsersRepository,
     messaging as unknown as AllUserMessaging,
   );
   return { service, notifications, messaging, request };
@@ -39,6 +44,18 @@ describe('NotificationRedeliveryService', () => {
 
     expect(notifications.discard).toHaveBeenCalledWith(pending);
     expect(messaging.requestUpdated).not.toHaveBeenCalled();
+  });
+
+  it('drops the availability notice of someone who turned them off, not a rejection', async () => {
+    const off = build('send', RequestStatus.Fulfilled, null, false);
+    await off.service.redeliver();
+    expect(off.notifications.discard).toHaveBeenCalledWith(pending);
+    expect(off.messaging.requestUpdated).not.toHaveBeenCalled();
+
+    const rejected = build('send', RequestStatus.Rejected, null, false);
+    rejected.notifications.listPending.mockResolvedValue([{ ...pending, status: RequestStatus.Rejected }]);
+    await rejected.service.redeliver();
+    expect(rejected.messaging.requestUpdated).toHaveBeenCalled();
   });
 
   it('keeps everything queued in dry-run', async () => {
