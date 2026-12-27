@@ -11,6 +11,8 @@ export const creditsParamsSchema = z.object({
   maxBillingOrder: z.number().int().min(0).optional(),
   /** Shows only: ignore people credited on fewer episodes (guests). */
   minEpisodes: z.number().int().min(1).optional(),
+  /** Cast only: whether a voice role (original or dubbed, the source does not tell) counts. */
+  voices: z.enum(['count', 'ignore']).default('count'),
   message: z.string().optional(),
 });
 
@@ -35,6 +37,12 @@ const JOB_LABELS: Record<string, string> = {
 const isIn = (allowed: string[], value: string): boolean =>
   allowed.length === 0 || allowed.some((item) => item.toLowerCase() === value.toLowerCase());
 
+/** The source tells a voice role in the character's name: `GERTY (voice)`, `Sam (voice, uncredited)`. */
+const VOICE_MARK = /\([^()]*\bvoice\b/i;
+
+const isVoiceRole = (credit: MediaCredit): boolean =>
+  credit.department === 'Acting' && VOICE_MARK.test(credit.character ?? '');
+
 function counts(credit: MediaCredit, params: CreditsParams): boolean {
   const billed =
     params.maxBillingOrder === undefined ||
@@ -42,7 +50,8 @@ function counts(credit: MediaCredit, params: CreditsParams): boolean {
     credit.billingOrder <= params.maxBillingOrder;
   const regular =
     params.minEpisodes === undefined || credit.episodeCount === null || credit.episodeCount >= params.minEpisodes;
-  return isIn(params.departments, credit.department) && isIn(params.jobs, credit.job) && billed && regular;
+  const heard = params.voices === 'count' || !isVoiceRole(credit);
+  return isIn(params.departments, credit.department) && isIn(params.jobs, credit.job) && billed && regular && heard;
 }
 
 function roleLabel(credit: MediaCredit): string {
@@ -94,6 +103,16 @@ export const creditsPolicy: PolicyKind<CreditsParams, PersonEntry> = {
         type: 'number',
         optional: true,
         help: 'Ignore les invités ; vide = tous.',
+      },
+      {
+        name: 'voices',
+        label: 'Rôles de voix (interprètes)',
+        type: 'choice',
+        options: [
+          { value: 'count', label: 'Comptent' },
+          { value: 'ignore', label: 'Ignorés' },
+        ],
+        help: 'Voix originale ou doublage : la source ne les distingue pas.',
       },
       MESSAGE_FIELD,
     ],

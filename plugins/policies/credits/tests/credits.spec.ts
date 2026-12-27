@@ -78,6 +78,36 @@ describe('creditsPolicy', () => {
     expect(evaluate([credit('tmdb:person:1', 'Jo Example', { episodeCount: 8 })], { minEpisodes: 3 })).toHaveLength(1);
   });
 
+  it.each(['GERTY (voice)', 'Sam (Voice)', 'Sam (voice, uncredited)', 'Sam (singing voice)'])(
+    'counts the voice role « %s » unless the rule ignores voices',
+    (character) => {
+      const voice = [credit('tmdb:person:1', 'Jo Example', { character })];
+
+      expect(evaluate(voice)).toHaveLength(1);
+      expect(evaluate(voice, { voices: 'ignore' })).toEqual([]);
+    },
+  );
+
+  it.each([null, 'Sam', 'Self/The Voice Judge'])(
+    'keeps the on-screen role « %s » when voices are ignored',
+    (character) => {
+      expect(evaluate([credit('tmdb:person:1', 'Jo Example', { character })], { voices: 'ignore' })).toHaveLength(1);
+    },
+  );
+
+  it('tells only the other roles of a person whose voice is ignored', () => {
+    const [match] =
+      evaluate(
+        [
+          credit('tmdb:person:1', 'Jo Example', { character: 'Sam (voice)' }),
+          credit('tmdb:person:1', 'Jo Example', { department: 'Directing', job: 'Director' }),
+        ],
+        { voices: 'ignore' },
+      ) ?? [];
+
+    expect(match.summary).toBe('Jo Example (Réalisation)');
+  });
+
   it('cannot tell without facts', () => {
     expect(evaluate(null)).toBeNull();
   });
