@@ -21,6 +21,7 @@ import { ContextService } from '@/services/context';
 import { LibraryTitlesRepository, ShelfOverridesRepository, StoredLibraryTitle } from '@/services/database/library';
 import { MediasRepository } from '@/services/database/medias';
 import { PolicyExemptionsRepository } from '@/services/database/policy';
+import { RecyclableTitlesRepository } from '@/services/database/recyclable';
 import { UsersRepository } from '@/services/database/users';
 import {
   buildLibraryView,
@@ -35,6 +36,7 @@ import {
   SHELF_LABELS,
   ShelfChoice,
 } from '@/services/library/admin-view';
+import { describeKeepError, KeepService } from '@/services/library/keep';
 import { PolicyShelfResolver } from '@/services/library/resolver';
 import { LibraryShelves } from '@/services/library/shelves';
 import { PolicyService } from '@/services/policy/policy';
@@ -94,6 +96,8 @@ export class LibraryAdminController {
     private readonly policy: PolicyService,
     private readonly resolver: PolicyShelfResolver,
     private readonly shelves: LibraryShelves,
+    private readonly recyclable: RecyclableTitlesRepository,
+    private readonly keeper: KeepService,
   ) {}
 
   @Get()
@@ -109,6 +113,7 @@ export class LibraryAdminController {
       serviceName: this.contextService.name,
       filter,
       unplaced: rows.filter((row) => row.unplaced).length,
+      recyclable: rows.filter((row) => row.recyclable).length,
       ...selectRows(rows, filter),
       users,
       flashMessage: message,
@@ -160,19 +165,44 @@ export class LibraryAdminController {
     await this.answer(req, res, imdbId, view, done);
   }
 
+  @Post(':imdbId/keep')
+  async keep(
+    @Param('imdbId') imdbId: string,
+    @Body('view') view: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const stored = (await this.titles.list()).find((title) => title.imdbId === imdbId);
+    if (!stored) {
+      await this.answer(req, res, imdbId, view, 'Titre absent de la bibliothèque', true);
+      return;
+    }
+    try {
+      await this.keeper.keep(this.adminId(req), imdbId, stored.section);
+      await this.answer(req, res, imdbId, view, 'Gardé : ajouté à la liste Trakt');
+    } catch (error) {
+      LibraryAdminController.logger.warn(`Keeping ${imdbId} failed: ${describeError(error)}`);
+      await this.answer(req, res, imdbId, view, `Non gardé : ${describeKeepError(error)}`, true);
+    }
+  }
+
   /** Every title and where it is, from a handful of batched reads: nothing is assessed here. */
   private async view(): Promise<{ rows: LibraryRow[]; users: { id: string; name: string }[] }> {
     const stored = await this.titles.list();
     const titles = [...firstPlacements(stored).values()];
-    const [shelvesOf, overrides, grants, users, nameOf, placementOf] = await Promise.all([
+    const imdbIds = titles.map((title) => title.imdbId);
+    const [shelvesOf, overrides, grants, users, nameOf, placementOf, slugs, recyclable] = await Promise.all([
       this.resolver.shelvesOf(stored, { assess: false }),
       this.overrides.listAll(),
       this.exemptions.listGrantedPersonal(),
       this.users.list(),
-      this.medias.displayTitlesOf(titles.map((title) => title.imdbId)),
+      this.medias.displayTitlesOf(imdbIds),
       this.policy.storedPlacements(),
+      this.medias.traktSlugsOf(imdbIds),
+      this.recyclable.list(),
     ]);
     const userNames = new Map(users.map((user) => [user.id, user.name]));
+    const recyclables = new Map(recyclable.map((title) => [title.imdbId, title]));
     const rows = buildLibraryView({
       titles,
       titleOf: (imdbId) => nameOf.get(imdbId) ?? imdbId,
@@ -181,6 +211,8 @@ export class LibraryAdminController {
       sharedOf: (imdbId) => shelvesOf(imdbId).shared,
       grantsOf: (imdbId) => grants.get(imdbId) ?? [],
       userNameOf: (userId) => userNames.get(userId) ?? userId,
+      slugOf: (imdbId) => slugs.get(imdbId) ?? null,
+      recyclableOf: (imdbId) => recyclables.get(imdbId) ?? null,
     });
     const active = users
       .filter((user) => user.status === 'active' && !user.guest)
@@ -208,7 +240,11 @@ export class LibraryAdminController {
   }
 
   private actor(req: Request): string {
-    return `dashboard:${(req as Request & { adminUserId?: string }).adminUserId ?? 'unknown'}`;
+    return `dashboard:${this.adminId(req)}`;
+  }
+
+  private adminId(req: Request): string {
+    return (req as Request & { adminUserId?: string }).adminUserId ?? 'unknown';
   }
 
   /** The links follow in the background; the page shows the decision at once. */

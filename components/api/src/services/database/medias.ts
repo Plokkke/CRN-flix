@@ -193,6 +193,16 @@ export class MediasRepository {
     return new Map(rows.map((row) => [row.imdb_id, displayTitle({ title: row.title, frenchTitle: row.french_title })]));
   }
 
+  /** The catalog's slug of each title that has one, for a link to its page. */
+  async traktSlugsOf(imdbIds: string[]): Promise<Map<string, string>> {
+    const { rows } = await this.pool.query<{ imdb_id: string; trakt_slug: string }>(
+      `SELECT DISTINCT ON (imdb_id) imdb_id, trakt_slug FROM medias
+       WHERE imdb_id = ANY($1) AND trakt_slug IS NOT NULL ORDER BY imdb_id`,
+      [imdbIds],
+    );
+    return new Map(rows.map((row) => [row.imdb_id, row.trakt_slug]));
+  }
+
   async listImdbIdsWithoutFrenchTitle(limit: number): Promise<string[]> {
     const { rows } = await this.pool.query<{ imdb_id: string }>(
       `SELECT DISTINCT imdb_id FROM medias

@@ -70,6 +70,7 @@ describe('FileCatalog', () => {
     await expect(catalog.listAccounts()).resolves.toEqual([]);
     await expect(catalog.lastActivity()).resolves.toEqual({
       WATCHLISTED: edited,
+      LISTED: edited,
       PROGRESS: edited,
       HIGH_RATED: edited,
     });

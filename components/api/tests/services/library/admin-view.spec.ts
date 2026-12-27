@@ -42,6 +42,12 @@ function input(overrides: Partial<LibraryViewInput> = {}): LibraryViewInput {
     sharedOf: (imdbId) => ({ tt1: 'standard', tt2: 'kids', tt3: null, tt4: 'kids', tt5: 'standard' })[imdbId] ?? null,
     grantsOf: (imdbId) => (imdbId === 'tt5' ? ['son'] : []),
     userNameOf: (userId) => `user-${userId}`,
+    slugOf: (imdbId) => (imdbId === 'tt2' ? 'cars-2006' : null),
+    recyclableOf: (imdbId) =>
+      ({
+        tt2: { since: new Date('2026-12-20T10:00:00Z'), onceRequested: true },
+        tt4: { since: new Date('2026-12-21T10:00:00Z'), onceRequested: false },
+      })[imdbId] ?? null,
     ...overrides,
   };
 }
@@ -113,6 +119,8 @@ describe('selectRows', () => {
     expect(titlesOf({ state: 'anomaly' })).toEqual(['Le Parrain']);
     expect(titlesOf({ state: 'restricted' })).toEqual(['Le Dernier Tango à Paris', 'Le Parrain']);
     expect(titlesOf({ state: 'personal' })).toEqual(['Élémentaire']);
+    expect(titlesOf({ state: 'recyclable' })).toEqual(['Cars', 'Bluey']);
+    expect(titlesOf({ state: 'let-go' })).toEqual(['Cars']);
   });
 
   it('cuts the kept rows into pages and tells how many it kept', () => {
@@ -146,6 +154,7 @@ describe('adminLibraryTemplate', () => {
       serviceName: 'CRN-Flix',
       filter,
       unplaced: rows.filter((row) => row.unplaced).length,
+      recyclable: rows.filter((row) => row.recyclable).length,
       ...selectRows(rows, filter),
       users: [
         { id: 'son', name: 'leo' },
@@ -179,6 +188,19 @@ describe('adminLibraryTemplate', () => {
     expect(html).toContain('<input type="radio" name="shelf" value="kids" />');
     expect(html).toContain('<input type="checkbox" name="userId" value="son" checked /><span>leo</span>');
     expect(html).toContain('<input type="checkbox" name="userId" value="u1" /><span>papa</span>');
+  });
+
+  it('counts the recyclable titles and tells since when, with a Trakt link to keep them', () => {
+    const cars = render({ ...ALL, q: 'cars' });
+    const bluey = render({ ...ALL, q: 'bluey' });
+
+    expect(cars).toContain('2 titre(s) recyclable(s)');
+    expect(cars).toContain('depuis le 20/12/2026 · demandé autrefois');
+    expect(cars).toContain('https://app.trakt.tv/movies/cars-2006');
+    expect(bluey).toContain('depuis le 21/12/2026</span>');
+    expect(bluey).toContain('action="/admin/library/tt4/keep"');
+    expect(bluey).toContain('https://app.trakt.tv/search?q=Bluey');
+    expect(render({ ...ALL, q: 'parrain' })).not.toMatch(/depuis le|\/keep"/);
   });
 
   it('marks the admin’s choice among the shared shelf chips', () => {

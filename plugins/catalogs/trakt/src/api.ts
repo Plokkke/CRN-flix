@@ -13,6 +13,7 @@ import {
   deviceTokenSchema,
   hiddenShowSchema,
   lastActivitiesSchema,
+  listAdditionSchema,
   lastEpisodeSchema,
   mediaDetailsSchema,
   mediaSchema,
@@ -23,6 +24,7 @@ import {
   seasonEpisodeSchema,
   seasonSchema,
   showDetailsSchema,
+  userListSchema,
   userSettingsSchema,
   watchedShowSchema,
 } from './schemas';
@@ -52,7 +54,7 @@ const ACTIVITY_PATHS_BY_TYPE: Record<ActivityType, string[]> = {
   [ActivityType.Rated]: ['movies.rated_at', 'episodes.rated_at', 'shows.rated_at', 'seasons.rated_at'],
   [ActivityType.Hidden]: ['shows.hidden_at', 'seasons.hidden_at', 'movies.hidden_at', 'episodes.hidden_at'],
   [ActivityType.Dropped]: ['shows.dropped_at'],
-  [ActivityType.Listed]: ['lists.liked_at'],
+  [ActivityType.Listed]: ['lists.updated_at'],
   [ActivityType.Watchlisted]: ['watchlist.updated_at'],
   [ActivityType.Favorited]: ['favorites.updated_at'],
 };
@@ -64,6 +66,22 @@ const ACTIVITY_BY_HIDDEN_SECTION: Record<HiddenSection, ActivityType> = {
   progress_watched: ActivityType.Hidden,
   dropped: ActivityType.Dropped,
 };
+
+/** A list may also hold people: only what can be watched is asked for. */
+const LIST_ITEM_TYPES = Object.values(TraktMediaType).join(',');
+const LIST_PAGE_SIZE = 250;
+/** Trakt's answer once an account limit (titles per list) is reached. */
+const ACCOUNT_LIMIT_STATUS = 420;
+
+function releasedOnly(items: unknown): ReleasedMedia[] {
+  return mediaDetailsSchema
+    .array()
+    .parse(items)
+    .filter((media: MediaDetails) => {
+      const releasedAt = media.type === TraktMediaType.Movie ? media.movie.released : media.show.first_aired;
+      return !!releasedAt && releasedAt <= DateTime.now();
+    });
+}
 
 export const configSchema = z.object({
   host: z.string(),
@@ -397,36 +415,69 @@ export class TraktApi {
         headers: { Authorization: `Bearer ${user.accessToken}` },
         params: released ? { extended: 'full' } : {},
       });
-      if (released) {
-        const medias = mediaDetailsSchema.array().parse(response.data);
-        return medias.filter((media: MediaDetails) => {
-          if (media.type === TraktMediaType.Movie) {
-            return media.movie.released !== null && media.movie.released <= DateTime.now();
-          } else {
-            return !!media.show.first_aired && media.show.first_aired <= DateTime.now();
-          }
-        });
-      } else {
-        return z.array(mediaSchema).parse(response.data);
-      }
+      return released ? releasedOnly(response.data) : z.array(mediaSchema).parse(response.data);
     });
   }
 
-  async requestUserList(user: UserAuthCtxt, listName: string): Promise<Media[]> {
+  /**
+   * The released titles of the user's own lists whose name starts with `prefix` (case ignored):
+   * a list holds a limited number of titles, so one purpose may take several.
+   */
+  async requestUserLists(user: UserAuthCtxt, prefix: string): Promise<ReleasedMedia[]> {
     return this.withCache(user, ActivityType.Listed, async () => {
-      const listsResponse = await this.api.get<{ name: string; ids: { slug: string } }[]>('/users/me/lists', {
-        headers: { Authorization: getAuthorization(user) },
-      });
-      const list = listsResponse.data.find((list) => list.name === listName);
-      if (!list) {
-        return [];
-      }
-
-      const listItemsResponse = await this.api.get<unknown>(`/users/me/lists/${list.ids.slug}/items`, {
-        headers: { Authorization: getAuthorization(user) },
-      });
-      return mediaSchema.array().parse(listItemsResponse.data);
+      const headers = { Authorization: getAuthorization(user) };
+      const slugs = await this.findUserLists(user, prefix);
+      const items = await Promise.all(slugs.map((slug) => this.requestListItems(headers, slug)));
+      return releasedOnly(items.flat());
     });
+  }
+
+  /** Slugs of the user's own lists whose name starts with `prefix` (case ignored), in their order; never cached. */
+  async findUserLists(user: UserAuthCtxt, prefix: string): Promise<string[]> {
+    const { data } = await this.api.get<unknown>('/users/me/lists', {
+      headers: { Authorization: getAuthorization(user) },
+    });
+    return userListSchema
+      .array()
+      .parse(data)
+      .filter(({ name }) => name.toLowerCase().startsWith(prefix.toLowerCase()))
+      .map(({ ids }) => ids.slug);
+  }
+
+  /** `full`: the list reached the account's limit; `unknown`: Trakt has no such title. */
+  async addToUserList(
+    user: UserAuthCtxt,
+    slug: string,
+    kind: 'movie' | 'show',
+    imdbId: string,
+  ): Promise<'listed' | 'full' | 'unknown'> {
+    try {
+      const { data } = await this.api.post<unknown>(
+        `/users/me/lists/${slug}/items`,
+        { [`${kind}s`]: [{ ids: { imdb: imdbId } }] },
+        { headers: { Authorization: getAuthorization(user) } },
+      );
+      const { added, existing } = listAdditionSchema.parse(data);
+      return added.movies + added.shows + existing.movies + existing.shows > 0 ? 'listed' : 'unknown';
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === ACCOUNT_LIMIT_STATUS) {
+        return 'full';
+      }
+      throw error;
+    }
+  }
+
+  /** Every page: a list read halfway would let go of the titles it missed. */
+  private async requestListItems(headers: Record<string, string>, slug: string): Promise<unknown[]> {
+    const requestPage = async (page: number) =>
+      this.api.get<unknown[]>(`/users/me/lists/${slug}/items/${LIST_ITEM_TYPES}`, {
+        headers,
+        params: { extended: 'full', page, limit: LIST_PAGE_SIZE },
+      });
+    const first = await requestPage(1);
+    const pageCount = Number(first.headers['x-pagination-page-count'] ?? 1);
+    const others = await Promise.all(range(2, pageCount + 1).map(requestPage));
+    return [first, ...others].flatMap(({ data }) => data);
   }
 
   /**

@@ -19,6 +19,7 @@ import {
   DownloadJobStatusChangedEvent,
 } from '@/services/database/download-jobs';
 import { PlannedDownloadEvents, PlannedDownloadsRepository } from '@/services/database/planned-downloads';
+import { RecyclableTitlesRepository } from '@/services/database/recyclable';
 import {
   RequestCreatedEvent,
   RequestEntity,
@@ -31,6 +32,7 @@ import {
 } from '@/services/database/requests';
 import { UserNotificationsRepository } from '@/services/database/user-notifications';
 import { UsersRepository } from '@/services/database/users';
+import { onlyKeeps } from '@/services/library/keep';
 import { LibraryShelves } from '@/services/library/shelves';
 import { MediaFactsService } from '@/services/media-facts';
 import { MediaTitlesService } from '@/services/media-titles';
@@ -82,6 +84,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     private readonly policyGate: PolicyGate,
     private readonly policyRefusalNotices: PolicyRefusalNotices,
     private readonly libraryShelves: LibraryShelves,
+    private readonly recyclableTitles: RecyclableTitlesRepository,
     private readonly redelivery: NotificationRedeliveryService,
     private readonly scheduledAnnouncements: ScheduledAnnouncementsService,
   ) {}
@@ -145,6 +148,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     this.isRunning = true;
     try {
       await this.catalogSync.sync();
+      await this.recyclableTitles.refresh();
     } catch (error) {
       AppService.logger.error(`Sync failed: ${error instanceof Error ? error.message : error}`);
       if (error instanceof Error && error.stack) {
@@ -234,6 +238,10 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
             AppService.logger.debug(
               `Skipping user notifications for request ${event.requestId} (status ${request.status} is transient)`,
             );
+            return;
+          }
+
+          if (onlyKeeps(request, event.userId)) {
             return;
           }
 

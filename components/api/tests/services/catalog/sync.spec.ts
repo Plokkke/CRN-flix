@@ -15,7 +15,14 @@ import { UNTRACKED } from '../../helpers/integrations';
 
 const CONFIG = syncConfigSchema.parse({});
 
-const USER = { id: 'u1', jellyfinId: 'jf1', name: 'antoine', messagingKey: 'discord', messagingId: 'd1' };
+const USER = {
+  id: 'u1',
+  jellyfinId: 'jf1',
+  name: 'antoine',
+  messagingKey: 'discord',
+  messagingId: 'd1',
+  adminDiscordId: null,
+};
 
 function episode(season: number, number: number, imdbId = 'tt14688458'): CatalogItem {
   return {
@@ -48,7 +55,7 @@ function buildStubs() {
       list: jest.fn().mockResolvedValue([{ user: USER, account: { userRef: 'u1', credentials: { token: 't' } } }]),
     },
     userActivitiesRepository: {
-      getForUserId: jest.fn().mockResolvedValue({ WATCHLISTED: null, PROGRESS: null, HIGH_RATED: null }),
+      getForUserId: jest.fn().mockResolvedValue({ WATCHLISTED: null, LISTED: null, PROGRESS: null, HIGH_RATED: null }),
       upsert: jest.fn().mockResolvedValue(undefined),
     },
     mediasRepository: {
@@ -156,11 +163,13 @@ describe('CatalogSyncService', () => {
     const syncedNow = DateTime.fromJSDate(now);
     stubs.userActivitiesRepository.getForUserId.mockResolvedValue({
       WATCHLISTED: syncedNow,
+      LISTED: syncedNow,
       PROGRESS: syncedNow,
       HIGH_RATED: syncedNow,
     });
     stubs.catalog.lastActivity.mockResolvedValue({
       [RequestReason.Watchlisted]: new Date(now.getTime() + 60_000),
+      [RequestReason.Listed]: new Date(now.getTime() - 60_000),
       [RequestReason.Progress]: new Date(now.getTime() - 60_000),
       [RequestReason.HighRated]: new Date(now.getTime() - 60_000),
     });
@@ -168,6 +177,35 @@ describe('CatalogSyncService', () => {
     await buildService(stubs).sync();
 
     expect(stubs.catalog.listRequests.mock.calls.map(([, reason]) => reason)).toEqual([RequestReason.Watchlisted]);
+  });
+
+  it('takes the keep list and the ratings of an admin only, dropping what a subscriber once asked with them', async () => {
+    const reasonsRead = async (adminDiscordId: string | null) => {
+      const stubs = buildStubs();
+      stubs.accounts.list.mockResolvedValue([
+        { user: { ...USER, adminDiscordId }, account: { userRef: 'u1', credentials: { token: 't' } } },
+      ]);
+      stubs.requestsRepository.listSyncSnapshot.mockResolvedValue([
+        {
+          mediaId: 'm1',
+          imdbId: 'tt1',
+          seasonNumber: null,
+          episodeNumber: null,
+          userReasons: [{ userId: USER.id, reasons: [RequestReason.HighRated] }],
+        },
+      ]);
+      await buildService(stubs).sync();
+      return { read: stubs.catalog.listRequests.mock.calls.map(([, reason]) => reason), stubs };
+    };
+
+    const subscriber = await reasonsRead(null);
+    expect(subscriber.read).toEqual([RequestReason.Watchlisted, RequestReason.Progress]);
+    expect(subscriber.stubs.requestsRepository.removeUserRequestReason).toHaveBeenCalledWith(
+      'm1',
+      USER.id,
+      RequestReason.HighRated,
+    );
+    expect((await reasonsRead('admin-1')).read).toEqual(Object.values(RequestReason));
   });
 
   it('leaves an unreachable account out without touching it, and syncs the others', async () => {

@@ -18,6 +18,7 @@ import {
   PolicyRefusalsRepository,
   PolicyRulesRepository,
 } from '@/services/database/policy';
+import { RecyclableTitlesRepository } from '@/services/database/recyclable';
 import { RequestStatesRepository } from '@/services/database/request-states';
 import { RequestsRepository } from '@/services/database/requests';
 import { ScheduledAnnouncementsRepository } from '@/services/database/scheduled-announcements';
@@ -53,6 +54,7 @@ const REPOSITORIES = [
   LibraryTitlesRepository,
   ShelfOverridesRepository,
   ManualNumberingRepository,
+  RecyclableTitlesRepository,
 ];
 
 export const repositoryProviders: Provider[] = [

@@ -10,6 +10,7 @@ import {
   CatalogEpisode,
   CatalogItem,
   createLogger,
+  KeepRefusedError,
   MediaType,
   Playhead,
   RequestReason,
@@ -35,9 +36,13 @@ const RENEW_BEFORE_MS = 24 * 60 * 60 * 1000;
 
 const ACTIVITIES_BY_REASON: Record<RequestReason, string[]> = {
   [RequestReason.Watchlisted]: ['watchlist.updated_at'],
+  [RequestReason.Listed]: ['lists.updated_at'],
   [RequestReason.HighRated]: ['movies.rated_at', 'episodes.rated_at', 'shows.rated_at', 'seasons.rated_at'],
   [RequestReason.Progress]: ['shows.hidden_at', 'shows.dropped_at', 'movies.watched_at', 'episodes.watched_at'],
 };
+
+/** The personal lists named so (`crn-flix`, `crn-flix kids`…) hold what is wanted for good: requested when missing, never recycled. */
+const KEEP_LISTS_PREFIX = 'crn-flix';
 
 /** Completed or dropped: the show only ever contributes deferred urgency. */
 const COMPLETED: Playhead = { nextSeason: null, nextEpisode: null };
@@ -93,6 +98,7 @@ export class TraktCatalog implements Catalog {
 
   private readonly fetchByReason: Record<RequestReason, (auth: UserAuthCtxt) => Promise<CatalogItem[]>> = {
     [RequestReason.Watchlisted]: async (auth) => this.expand(await this.api.requestUserWatchlist(auth, true)),
+    [RequestReason.Listed]: async (auth) => this.expand(await this.api.requestUserLists(auth, KEEP_LISTS_PREFIX)),
     [RequestReason.HighRated]: async (auth) =>
       this.expand(await this.api.getHighRatedMedias(auth, this.config.ratingThreshold)),
     [RequestReason.Progress]: async (auth) => this.expandProgressShows(await this.api.getWatchingShows(auth)),
@@ -122,6 +128,22 @@ export class TraktCatalog implements Catalog {
 
   async listRequests(account: CatalogAccount, reason: RequestReason): Promise<CatalogItem[]> {
     return this.fetchByReason[reason](this.authOf(account));
+  }
+
+  /** On the first keep list with room left. */
+  async keep(account: CatalogAccount, { imdbId, kind }: { imdbId: string; kind: 'movie' | 'show' }): Promise<void> {
+    const auth = this.authOf(account);
+    const lists = await this.api.findUserLists(auth, KEEP_LISTS_PREFIX);
+    for (const list of lists) {
+      const outcome = await this.api.addToUserList(auth, list, kind, imdbId);
+      if (outcome === 'unknown') {
+        throw new KeepRefusedError('unknown-title');
+      }
+      if (outcome === 'listed') {
+        return;
+      }
+    }
+    throw new KeepRefusedError(lists.length > 0 ? 'full' : 'no-list');
   }
 
   async playhead(account: CatalogAccount, showImdbId: string): Promise<Playhead> {

@@ -10,7 +10,7 @@ const lastActivities = {
   episodes: { watched_at: NOW, rated_at: null },
   shows: { rated_at: null, hidden_at: NOW, dropped_at: NOW },
   seasons: { rated_at: null, hidden_at: null },
-  lists: { liked_at: null },
+  lists: { updated_at: null },
   watchlist: { updated_at: null },
   favorites: { updated_at: null },
 };
@@ -56,6 +56,7 @@ const lastEpisode = (url: string) => {
 };
 
 const get = jest.fn();
+const post = jest.fn();
 const respond = (url: string) =>
   Promise.resolve(
     url.endsWith('/last_episode') ? lastEpisode(url) : { status: 200, data: RESPONSES[url], headers: {}, config: {} },
@@ -64,7 +65,8 @@ const respond = (url: string) =>
 jest.mock('axios', () => ({
   __esModule: true,
   default: {
-    create: () => ({ get, interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } }),
+    isAxiosError: (error: { response?: unknown }) => !!error.response,
+    create: () => ({ get, post, interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } }),
   },
 }));
 
@@ -163,5 +165,79 @@ describe('TraktApi new airings', () => {
     RESPONSES['/shows/3/progress/watched'] = { ...progress, aired: 4, completed: 2 };
 
     expect((await api.getWatchingShows(user)).map((w) => w.show.title)).toEqual(['Caught up']);
+  });
+});
+
+describe('TraktApi personal lists', () => {
+  const movie = (trakt: number, released: string | null) => ({
+    type: 'movie',
+    movie: {
+      title: `M${trakt}`,
+      year: 2020,
+      ids: { trakt, slug: `m${trakt}`, imdb: `tt${trakt}` },
+      released,
+      runtime: 100,
+      overview: null,
+      status: null,
+    },
+  });
+  const pages = [
+    [movie(1, '2020-01-01'), movie(2, '2999-01-01')],
+    [movie(3, '2020-01-01'), movie(4, null)],
+  ];
+
+  beforeEach(() =>
+    get.mockImplementation((url: string, config: { params?: { page: number } }) => {
+      if (url === '/users/me/lists') {
+        return Promise.resolve({
+          status: 200,
+          data: [
+            { name: 'CRN-Flix', ids: { slug: 'crn' } },
+            { name: 'crn-flix enfants', ids: { slug: 'kids' } },
+            { name: 'Autre', ids: { slug: 'autre' } },
+          ],
+          headers: {},
+        });
+      }
+      if (url.startsWith('/users/me/lists/kids/items/')) {
+        return Promise.resolve({ status: 200, data: [movie(5, '2020-01-01')], headers: {} });
+      }
+      return url.startsWith('/users/me/lists/crn/items/')
+        ? Promise.resolve({
+            status: 200,
+            data: pages[config.params!.page - 1],
+            headers: { 'x-pagination-page-count': '2' },
+          })
+        : respond(url);
+    }),
+  );
+
+  it('reads every page of every list named so, whatever the case, released titles only', async () => {
+    const medias = await buildApi().requestUserLists(user, 'crn-flix');
+
+    expect(medias.map((media) => media.type === 'movie' && media.movie.title)).toEqual(['M1', 'M3', 'M5']);
+  });
+
+  it('adds a title by its imdb id, telling a full list and an unknown title apart', async () => {
+    const counts = (movies: number) => ({ movies, shows: 0 });
+    const add = () => buildApi().addToUserList(user, 'crn', 'movie', 'tt1');
+
+    post.mockResolvedValueOnce({ data: { added: counts(1), existing: counts(0) } });
+    await expect(add()).resolves.toBe('listed');
+    expect(post).toHaveBeenCalledWith(
+      '/users/me/lists/crn/items',
+      { movies: [{ ids: { imdb: 'tt1' } }] },
+      expect.anything(),
+    );
+    post.mockResolvedValueOnce({ data: { added: counts(0), existing: counts(0) } });
+    await expect(add()).resolves.toBe('unknown');
+    post.mockRejectedValueOnce({ response: { status: 420 } });
+    await expect(add()).resolves.toBe('full');
+    post.mockRejectedValueOnce(new Error('down'));
+    await expect(add()).rejects.toThrow('down');
+  });
+
+  it('is empty for a user without such a list', async () => {
+    await expect(buildApi().requestUserLists(user, 'none')).resolves.toEqual([]);
   });
 });

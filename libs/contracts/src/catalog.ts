@@ -2,10 +2,12 @@ import { MediaItem, Playhead } from './media';
 
 /**
  * Why a user wants a media. A catalog maps its own signals onto these:
- * a watchlist, a show being watched, a rating high enough to keep it.
+ * a watchlist, a list of titles to keep for good, a show being watched, a rating high enough
+ * to keep it. A title of the store nobody has any reason for can be recycled.
  */
 export enum RequestReason {
   Watchlisted = 'WATCHLISTED',
+  Listed = 'LISTED',
   Progress = 'PROGRESS',
   HighRated = 'HIGH_RATED',
 }
@@ -33,6 +35,16 @@ export class CatalogAccountRevokedError extends Error {
   constructor(reason: string) {
     super(`Catalog account must be linked again: ${reason}`);
     this.name = 'CatalogAccountRevokedError';
+  }
+}
+
+export type KeepRefusal = 'no-list' | 'full' | 'unknown-title';
+
+/** The title could not be put on the account's keep lists. */
+export class KeepRefusedError extends Error {
+  constructor(readonly reason: KeepRefusal) {
+    super(`Title not kept: ${reason}`);
+    this.name = 'KeepRefusedError';
   }
 }
 
@@ -73,6 +85,8 @@ export interface Catalog {
   readonly reasons: readonly RequestReason[];
   lastActivity(account: CatalogAccount): Promise<CatalogActivity>;
   listRequests(account: CatalogAccount, reason: RequestReason): Promise<CatalogItem[]>;
+  /** Puts a whole title on the account's keep lists; throws `KeepRefusedError` when it cannot. */
+  keep(account: CatalogAccount, title: { imdbId: string; kind: 'movie' | 'show' }): Promise<void>;
   /** `START_OF_SHOW` when the user never watched it, nulls when completed or dropped. */
   playhead(account: CatalogAccount, showImdbId: string): Promise<Playhead>;
   /**

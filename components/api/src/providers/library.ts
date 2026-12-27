@@ -8,14 +8,18 @@ import { Config } from '@/app.module';
 import { CATALOG } from '@/providers/catalog';
 import { METADATA } from '@/providers/media-titles';
 import { PLAYER } from '@/providers/player';
+import { CatalogAccountsService } from '@/services/catalog/accounts';
 import { LibraryTitlesRepository, ShelfOverridesRepository } from '@/services/database/library';
 import { ManualNumberingRepository } from '@/services/database/manual-numbering';
 import { MediasRepository } from '@/services/database/medias';
 import { PolicyExemptionsRepository } from '@/services/database/policy';
+import { RecyclableTitlesRepository } from '@/services/database/recyclable';
 import { UsersRepository } from '@/services/database/users';
 import { ParkedDownloads } from '@/services/downloads/parked';
+import { IntegrationMonitor } from '@/services/integrations/monitor';
 import { LibraryAccess } from '@/services/library/access';
 import { BundledShelfImages } from '@/services/library/images';
+import { KeepService } from '@/services/library/keep';
 import { ManualDestinations } from '@/services/library/manual-destination';
 import { commonRoot, LibraryPaths } from '@/services/library/paths';
 import { PolicyShelfResolver } from '@/services/library/resolver';
@@ -26,6 +30,17 @@ import { PolicyAnomalies } from '@/services/policy/anomaly';
 import { PolicyService } from '@/services/policy/policy';
 
 export const libraryProviders: Provider[] = [
+  {
+    provide: KeepService,
+    inject: [UsersRepository, CatalogAccountsService, CATALOG, RecyclableTitlesRepository, IntegrationMonitor],
+    useFactory: (
+      users: UsersRepository,
+      accounts: CatalogAccountsService,
+      catalog: Catalog,
+      recyclable: RecyclableTitlesRepository,
+      integrations: IntegrationMonitor,
+    ): KeepService => new KeepService(users, accounts, catalog, recyclable, integrations),
+  },
   {
     provide: SeasonRemapService,
     inject: [

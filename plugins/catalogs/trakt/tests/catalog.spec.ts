@@ -31,6 +31,9 @@ function buildApi() {
     ]),
     getWatchingShows: jest.fn().mockResolvedValue([]),
     requestUserWatchlist: jest.fn().mockResolvedValue([]),
+    findUserLists: jest.fn().mockResolvedValue(['crn-flix', 'crn-flix-2']),
+    addToUserList: jest.fn().mockResolvedValue('listed'),
+    requestUserLists: jest.fn().mockResolvedValue([]),
     getHighRatedMedias: jest.fn().mockResolvedValue([]),
     getLastActivities: jest.fn().mockResolvedValue({}),
     getLatestFollowedAiring: jest.fn().mockResolvedValue(null),
@@ -61,6 +64,14 @@ describe('TraktCatalog', () => {
       expect(api.requestUserWatchlist).toHaveBeenCalledWith({ id: 'user-1', accessToken: 'tok' }, true);
     });
 
+    it('asks for the titles of the keep lists', async () => {
+      const { api, catalog } = buildCatalog();
+      api.requestUserLists.mockResolvedValue([{ type: 'show', show }]);
+
+      await expect(catalog.listRequests(account, RequestReason.Listed)).resolves.toHaveLength(5);
+      expect(api.requestUserLists).toHaveBeenCalledWith(expect.anything(), 'crn-flix');
+    });
+
     it('expands a show in progress entirely, not a window from the playhead', async () => {
       const { api, catalog } = buildCatalog();
       api.getWatchingShows.mockResolvedValue([progressShow(buildEpisode(2, 1))]);
@@ -86,6 +97,29 @@ describe('TraktCatalog', () => {
       await expect(
         catalog.listRequests({ userRef: 'u', credentials: {} }, RequestReason.Watchlisted),
       ).rejects.toThrow();
+    });
+  });
+
+  describe('keep', () => {
+    const title = { imdbId: 'tt1', kind: 'movie' as const };
+
+    it('uses the next list once one is full', async () => {
+      const { api, catalog } = buildCatalog();
+      api.addToUserList.mockResolvedValueOnce('full');
+
+      await catalog.keep(account, title);
+
+      expect(api.addToUserList.mock.calls.map(([, slug]) => slug)).toEqual(['crn-flix', 'crn-flix-2']);
+    });
+
+    it('tells why it could not', async () => {
+      const { api, catalog } = buildCatalog();
+      api.addToUserList.mockResolvedValue('full');
+      await expect(catalog.keep(account, title)).rejects.toMatchObject({ reason: 'full' });
+      api.addToUserList.mockResolvedValue('unknown');
+      await expect(catalog.keep(account, title)).rejects.toMatchObject({ reason: 'unknown-title' });
+      api.findUserLists.mockResolvedValue([]);
+      await expect(catalog.keep(account, title)).rejects.toMatchObject({ reason: 'no-list' });
     });
   });
 

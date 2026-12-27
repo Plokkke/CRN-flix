@@ -28,6 +28,12 @@ export const syncConfigSchema = z.object({
 
 export type SyncConfig = z.infer<typeof syncConfigSchema>;
 
+/** What a subscriber may ask with; the other reasons (keep list, high ratings) are the admins' only. */
+const SUBSCRIBER_REASONS: readonly RequestReason[] = [RequestReason.Watchlisted, RequestReason.Progress];
+
+const mayAskWith = (user: UserEntity, reason: RequestReason): boolean =>
+  user.adminDiscordId !== null || SUBSCRIBER_REASONS.includes(reason);
+
 type MediaCompositeKey = string;
 
 function compositeKey(media: Pick<MediaInfos, 'imdbId' | 'seasonNumber' | 'episodeNumber'>): MediaCompositeKey {
@@ -159,7 +165,8 @@ export class CatalogSyncService {
 
     const mediasByKind = new Map<RequestReason, MediaInfos[]>();
     for (const kind of kinds) {
-      const medias = await this.listRequests(account, kind);
+      // Not theirs to use: read as empty, which also drops what it once asked for.
+      const medias = mayAskWith(user, kind) ? await this.listRequests(account, kind) : [];
       CatalogSyncService.logger.log(`User ${user.name} kind ${kind}: ${medias.length} medias`);
       mediasByKind.set(kind, medias);
     }
