@@ -38,6 +38,16 @@ export class CatalogAccountRevokedError extends Error {
   }
 }
 
+export type KeepRefusal = 'no-list' | 'full' | 'unknown-title';
+
+/** The title could not be put on the account's keep lists. */
+export class KeepRefusedError extends Error {
+  constructor(readonly reason: KeepRefusal) {
+    super(`Title not kept: ${reason}`);
+    this.name = 'KeepRefusedError';
+  }
+}
+
 /** An account as the engine hands it to a catalog: `userRef` is the engine's stable user id. */
 export type CatalogAccount = {
   userRef: string;
@@ -75,6 +85,8 @@ export interface Catalog {
   readonly reasons: readonly RequestReason[];
   lastActivity(account: CatalogAccount): Promise<CatalogActivity>;
   listRequests(account: CatalogAccount, reason: RequestReason): Promise<CatalogItem[]>;
+  /** Puts a whole title on the account's keep lists; throws `KeepRefusedError` when it cannot. */
+  keep(account: CatalogAccount, title: { imdbId: string; kind: 'movie' | 'show' }): Promise<void>;
   /** `START_OF_SHOW` when the user never watched it, nulls when completed or dropped. */
   playhead(account: CatalogAccount, showImdbId: string): Promise<Playhead>;
   /**

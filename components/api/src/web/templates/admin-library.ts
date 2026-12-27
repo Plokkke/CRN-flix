@@ -50,6 +50,9 @@ const CSS = `
   td { padding: 8px; border-bottom: 1px solid var(--border-light); vertical-align: top; }
   tr.unplaced td { background: var(--tone-warning-bg); }
   .pill { margin-right: 4px; }
+  form.keep { display: inline-block; margin: 0 0 0 8px; }
+  form.keep button { width: auto; margin: 0; padding: 2px 12px; font-size: 12px; }
+  form.keep[aria-busy='true'] { opacity: 0.5; pointer-events: none; }
   form.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0 0; }
   form.chips[aria-busy='true'] { opacity: 0.5; pointer-events: none; }
   label.chip { position: relative; margin: 0; font-weight: 400; cursor: pointer; }
@@ -184,14 +187,18 @@ const LIVE_LIBRARY_JS = `
       box.textContent = message;
       slot.append(box);
     };
-    const apply = async (chips, input) => {
-      const body = new URLSearchParams({ view: chips.querySelector('input[name="view"]').value });
+    const chipBody = (input) => {
+      const body = new URLSearchParams();
       if (input.name === 'shelf') {
         body.set('shelf', input.value);
       } else {
         body.set('userId', input.value);
         body.set('action', input.checked ? 'grant' : 'revoke');
       }
+      return body;
+    };
+    const post = async (chips, body) => {
+      body.set('view', chips.querySelector('input[name="view"]').value);
       chips.setAttribute('aria-busy', 'true');
       try {
         const response = await fetch(chips.action, { method: 'POST', body, headers: { Accept: 'application/json' } });
@@ -229,7 +236,13 @@ const LIVE_LIBRARY_JS = `
     });
     document.addEventListener('change', (event) => {
       const chips = event.target.closest('form.chips');
-      if (chips) apply(chips, event.target);
+      if (chips) post(chips, chipBody(event.target));
+    });
+    document.addEventListener('submit', (event) => {
+      const keep = event.target.closest('form.keep');
+      if (!keep) return;
+      event.preventDefault();
+      post(keep, new URLSearchParams());
     });
   })();
 `;
@@ -254,10 +267,16 @@ const catalogLink = (row: LibraryRow): string =>
   traktLink(row.section === 'series' ? 'show' : 'movie', row.traktSlug) ||
   externalLink(`https://app.trakt.tv/search?q=${encodeURIComponent(row.title)}`, 'trakt ↗');
 
-const recyclableHint = ({ recyclable }: LibraryRow): string =>
-  recyclable
-    ? `<div>${pill('Recyclable', 'warning')}<span class="hint">depuis le ${day(recyclable.since)}${recyclable.onceRequested ? ' · demandé autrefois' : ''}</span></div>`
+/** Puts the title on the admin's Trakt keep list; a kept show gets its missing episodes requested. */
+const keepButton = (row: LibraryRow, view: string): string =>
+  `<form class="keep" method="POST" action="/admin/library/${encodeURIComponent(row.imdbId)}/keep">${view}<button type="submit" title="Ajouter à la liste Trakt « crn-flix »${row.section === 'series' ? ' (les épisodes manquants seront demandés)' : ''}">Garder</button></form>`;
+
+const recyclableHint = (row: LibraryRow, view: string): string => {
+  const { recyclable } = row;
+  return recyclable
+    ? `<div>${pill('Recyclable', 'warning')}<span class="hint">depuis le ${day(recyclable.since)}${recyclable.onceRequested ? ' · demandé autrefois' : ''}</span>${keepButton(row, view)}</div>`
     : '';
+};
 
 const episodesLink = (row: LibraryRow): string =>
   row.section === 'series' ? ` · <a href="/admin/library/${encodeURIComponent(row.imdbId)}/episodes">Épisodes</a>` : '';
@@ -265,7 +284,7 @@ const episodesLink = (row: LibraryRow): string =>
 /** One title's line; also sent alone after a chip, which replaces only that line. */
 export const libraryRow = (row: LibraryRow, users: { id: string; name: string }[], view: string): string =>
   `<tr data-imdb-id="${escapeHtml(row.imdbId)}"${row.unplaced ? ' class="unplaced"' : ''}>
-    <td>${escapeHtml(row.title)}<div class="hint">${TYPE_LABELS[row.section] ?? row.section} · <a href="https://www.imdb.com/title/${encodeURIComponent(row.imdbId)}/">${escapeHtml(row.imdbId)}</a> · ${catalogLink(row)} · ${addedOn(row)}${episodesLink(row)}</div>${recyclableHint(row)}</td>
+    <td>${escapeHtml(row.title)}<div class="hint">${TYPE_LABELS[row.section] ?? row.section} · <a href="https://www.imdb.com/title/${encodeURIComponent(row.imdbId)}/">${escapeHtml(row.imdbId)}</a> · ${catalogLink(row)} · ${addedOn(row)}${episodesLink(row)}</div>${recyclableHint(row, view)}</td>
     <td>${computedCell(row)}</td>
     <td>${placementCell(row)}${sharedChips(row, view)}</td>
     <td>${personalChips(row, users, view)}</td>
@@ -297,7 +316,7 @@ export const adminLibraryTemplate = (params: AdminLibraryParams): string => {
     <h2>📚 Bibliothèque</h2>
     <p class="hint">Le choix de l’admin fait foi sur les règles. Un titre ajouté à l’étagère personnelle d’un abonné y apparaît sans quitter les étagères partagées.</p>
     ${unplaced > 0 ? `<p><a href="/admin/library?state=unplaced">${pill(`${unplaced} titre(s) sur aucune étagère`, 'warning')}</a></p>` : ''}
-    ${recyclable > 0 ? `<p><a href="/admin/library?state=recyclable">${pill(`${recyclable} titre(s) recyclable(s)`, 'info')}</a> <span class="hint">Plus demandés par personne ; rien n’est supprimé. Pour garder un titre, l’ajouter à une liste Trakt de l’admin dont le nom commence par « crn-flix ».</span></p>` : ''}
+    ${recyclable > 0 ? `<p><a href="/admin/library?state=recyclable">${pill(`${recyclable} titre(s) recyclable(s)`, 'info')}</a> <span class="hint">Plus demandés par personne ; rien n’est supprimé. « Garder » ajoute le titre à la liste Trakt « crn-flix » de l’admin.</span></p>` : ''}
     ${filterForm(filter)}
     <div id="library-flash">${flash(params.flashMessage, params.flashError)}</div>
     <div id="library-results">

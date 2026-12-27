@@ -198,8 +198,9 @@ describe('adminLibraryTemplate', () => {
     expect(cars).toContain('depuis le 20/12/2026 · demandé autrefois');
     expect(cars).toContain('https://app.trakt.tv/movies/cars-2006');
     expect(bluey).toContain('depuis le 21/12/2026</span>');
+    expect(bluey).toContain('action="/admin/library/tt4/keep"');
     expect(bluey).toContain('https://app.trakt.tv/search?q=Bluey');
-    expect(render({ ...ALL, q: 'parrain' })).not.toContain('depuis le');
+    expect(render({ ...ALL, q: 'parrain' })).not.toMatch(/depuis le|\/keep"/);
   });
 
   it('marks the admin’s choice among the shared shelf chips', () => {

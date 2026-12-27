@@ -32,6 +32,7 @@ import {
 } from '@/services/database/requests';
 import { UserNotificationsRepository } from '@/services/database/user-notifications';
 import { UsersRepository } from '@/services/database/users';
+import { onlyKeeps } from '@/services/library/keep';
 import { LibraryShelves } from '@/services/library/shelves';
 import { MediaFactsService } from '@/services/media-facts';
 import { MediaTitlesService } from '@/services/media-titles';
@@ -237,6 +238,10 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
             AppService.logger.debug(
               `Skipping user notifications for request ${event.requestId} (status ${request.status} is transient)`,
             );
+            return;
+          }
+
+          if (onlyKeeps(request, event.userId)) {
             return;
           }
 

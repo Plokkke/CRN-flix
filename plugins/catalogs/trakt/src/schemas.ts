@@ -162,6 +162,10 @@ export const listedAttrsSchema = z.intersection(
 /** One of the user's own lists. */
 export const userListSchema = z.object({ name: z.string(), ids: z.object({ slug: z.string() }) });
 
+const listCountsSchema = z.object({ movies: z.number().int(), shows: z.number().int() });
+
+export const listAdditionSchema = z.object({ added: listCountsSchema, existing: listCountsSchema });
+
 export const ratedMediaSchema = z.intersection(
   mediaSchema,
   z.object({

@@ -36,6 +36,11 @@ export class RecyclableTitlesRepository {
     }
   }
 
+  /** Someone just kept the title: no need to wait for the next refresh. */
+  async unmark(imdbId: string): Promise<void> {
+    await this.pool.query(`DELETE FROM recyclable_titles WHERE imdb_id = $1`, [imdbId]);
+  }
+
   async list(): Promise<RecyclableTitle[]> {
     const { rows } = await this.pool.query<{ imdb_id: string; since: Date; once_requested: boolean }>(
       `SELECT r.imdb_id, r.since, EXISTS (

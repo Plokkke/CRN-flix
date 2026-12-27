@@ -9,6 +9,7 @@ import {
   CatalogActivity,
   CatalogEpisode,
   CatalogItem,
+  KeepRefusedError,
   LinkedCatalogAccount,
   MediaType,
   Playhead,
@@ -115,6 +116,11 @@ export class FileCatalog implements Catalog, CatalogAccountSource {
 
   async listRequests(account: CatalogAccount, reason: RequestReason): Promise<CatalogItem[]> {
     return ((await this.accountOf(account))?.requests[reason] ?? []).flatMap(expand);
+  }
+
+  /** The file is edited by hand. */
+  async keep(): Promise<void> {
+    throw new KeepRefusedError('no-list');
   }
 
   async playhead(account: CatalogAccount, showImdbId: string): Promise<Playhead> {

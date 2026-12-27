@@ -36,6 +36,7 @@ import {
   SHELF_LABELS,
   ShelfChoice,
 } from '@/services/library/admin-view';
+import { describeKeepError, KeepService } from '@/services/library/keep';
 import { PolicyShelfResolver } from '@/services/library/resolver';
 import { LibraryShelves } from '@/services/library/shelves';
 import { PolicyService } from '@/services/policy/policy';
@@ -96,6 +97,7 @@ export class LibraryAdminController {
     private readonly resolver: PolicyShelfResolver,
     private readonly shelves: LibraryShelves,
     private readonly recyclable: RecyclableTitlesRepository,
+    private readonly keeper: KeepService,
   ) {}
 
   @Get()
@@ -163,6 +165,27 @@ export class LibraryAdminController {
     await this.answer(req, res, imdbId, view, done);
   }
 
+  @Post(':imdbId/keep')
+  async keep(
+    @Param('imdbId') imdbId: string,
+    @Body('view') view: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const stored = (await this.titles.list()).find((title) => title.imdbId === imdbId);
+    if (!stored) {
+      await this.answer(req, res, imdbId, view, 'Titre absent de la bibliothèque', true);
+      return;
+    }
+    try {
+      await this.keeper.keep(this.adminId(req), imdbId, stored.section);
+      await this.answer(req, res, imdbId, view, 'Gardé : ajouté à la liste Trakt');
+    } catch (error) {
+      LibraryAdminController.logger.warn(`Keeping ${imdbId} failed: ${describeError(error)}`);
+      await this.answer(req, res, imdbId, view, `Non gardé : ${describeKeepError(error)}`, true);
+    }
+  }
+
   /** Every title and where it is, from a handful of batched reads: nothing is assessed here. */
   private async view(): Promise<{ rows: LibraryRow[]; users: { id: string; name: string }[] }> {
     const stored = await this.titles.list();
@@ -217,7 +240,11 @@ export class LibraryAdminController {
   }
 
   private actor(req: Request): string {
-    return `dashboard:${(req as Request & { adminUserId?: string }).adminUserId ?? 'unknown'}`;
+    return `dashboard:${this.adminId(req)}`;
+  }
+
+  private adminId(req: Request): string {
+    return (req as Request & { adminUserId?: string }).adminUserId ?? 'unknown';
   }
 
   /** The links follow in the background; the page shows the decision at once. */

@@ -13,6 +13,7 @@ import {
   deviceTokenSchema,
   hiddenShowSchema,
   lastActivitiesSchema,
+  listAdditionSchema,
   lastEpisodeSchema,
   mediaDetailsSchema,
   mediaSchema,
@@ -69,6 +70,8 @@ const ACTIVITY_BY_HIDDEN_SECTION: Record<HiddenSection, ActivityType> = {
 /** A list may also hold people: only what can be watched is asked for. */
 const LIST_ITEM_TYPES = Object.values(TraktMediaType).join(',');
 const LIST_PAGE_SIZE = 250;
+/** Trakt's answer once an account limit (titles per list) is reached. */
+const ACCOUNT_LIMIT_STATUS = 420;
 
 function releasedOnly(items: unknown): ReleasedMedia[] {
   return mediaDetailsSchema
@@ -423,14 +426,45 @@ export class TraktApi {
   async requestUserLists(user: UserAuthCtxt, prefix: string): Promise<ReleasedMedia[]> {
     return this.withCache(user, ActivityType.Listed, async () => {
       const headers = { Authorization: getAuthorization(user) };
-      const { data } = await this.api.get<unknown>('/users/me/lists', { headers });
-      const lists = userListSchema
-        .array()
-        .parse(data)
-        .filter(({ name }) => name.toLowerCase().startsWith(prefix.toLowerCase()));
-      const items = await Promise.all(lists.map((list) => this.requestListItems(headers, list.ids.slug)));
+      const slugs = await this.findUserLists(user, prefix);
+      const items = await Promise.all(slugs.map((slug) => this.requestListItems(headers, slug)));
       return releasedOnly(items.flat());
     });
+  }
+
+  /** Slugs of the user's own lists whose name starts with `prefix` (case ignored), in their order; never cached. */
+  async findUserLists(user: UserAuthCtxt, prefix: string): Promise<string[]> {
+    const { data } = await this.api.get<unknown>('/users/me/lists', {
+      headers: { Authorization: getAuthorization(user) },
+    });
+    return userListSchema
+      .array()
+      .parse(data)
+      .filter(({ name }) => name.toLowerCase().startsWith(prefix.toLowerCase()))
+      .map(({ ids }) => ids.slug);
+  }
+
+  /** `full`: the list reached the account's limit; `unknown`: Trakt has no such title. */
+  async addToUserList(
+    user: UserAuthCtxt,
+    slug: string,
+    kind: 'movie' | 'show',
+    imdbId: string,
+  ): Promise<'listed' | 'full' | 'unknown'> {
+    try {
+      const { data } = await this.api.post<unknown>(
+        `/users/me/lists/${slug}/items`,
+        { [`${kind}s`]: [{ ids: { imdb: imdbId } }] },
+        { headers: { Authorization: getAuthorization(user) } },
+      );
+      const { added, existing } = listAdditionSchema.parse(data);
+      return added.movies + added.shows + existing.movies + existing.shows > 0 ? 'listed' : 'unknown';
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === ACCOUNT_LIMIT_STATUS) {
+        return 'full';
+      }
+      throw error;
+    }
   }
 
   /** Every page: a list read halfway would let go of the titles it missed. */

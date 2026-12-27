@@ -56,6 +56,7 @@ const lastEpisode = (url: string) => {
 };
 
 const get = jest.fn();
+const post = jest.fn();
 const respond = (url: string) =>
   Promise.resolve(
     url.endsWith('/last_episode') ? lastEpisode(url) : { status: 200, data: RESPONSES[url], headers: {}, config: {} },
@@ -64,7 +65,8 @@ const respond = (url: string) =>
 jest.mock('axios', () => ({
   __esModule: true,
   default: {
-    create: () => ({ get, interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } }),
+    isAxiosError: (error: { response?: unknown }) => !!error.response,
+    create: () => ({ get, post, interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } }),
   },
 }));
 
@@ -214,6 +216,25 @@ describe('TraktApi personal lists', () => {
     const medias = await buildApi().requestUserLists(user, 'crn-flix');
 
     expect(medias.map((media) => media.type === 'movie' && media.movie.title)).toEqual(['M1', 'M3', 'M5']);
+  });
+
+  it('adds a title by its imdb id, telling a full list and an unknown title apart', async () => {
+    const counts = (movies: number) => ({ movies, shows: 0 });
+    const add = () => buildApi().addToUserList(user, 'crn', 'movie', 'tt1');
+
+    post.mockResolvedValueOnce({ data: { added: counts(1), existing: counts(0) } });
+    await expect(add()).resolves.toBe('listed');
+    expect(post).toHaveBeenCalledWith(
+      '/users/me/lists/crn/items',
+      { movies: [{ ids: { imdb: 'tt1' } }] },
+      expect.anything(),
+    );
+    post.mockResolvedValueOnce({ data: { added: counts(0), existing: counts(0) } });
+    await expect(add()).resolves.toBe('unknown');
+    post.mockRejectedValueOnce({ response: { status: 420 } });
+    await expect(add()).resolves.toBe('full');
+    post.mockRejectedValueOnce(new Error('down'));
+    await expect(add()).rejects.toThrow('down');
   });
 
   it('is empty for a user without such a list', async () => {

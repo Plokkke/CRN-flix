@@ -10,6 +10,7 @@ import {
   CatalogEpisode,
   CatalogItem,
   createLogger,
+  KeepRefusedError,
   MediaType,
   Playhead,
   RequestReason,
@@ -127,6 +128,22 @@ export class TraktCatalog implements Catalog {
 
   async listRequests(account: CatalogAccount, reason: RequestReason): Promise<CatalogItem[]> {
     return this.fetchByReason[reason](this.authOf(account));
+  }
+
+  /** On the first keep list with room left. */
+  async keep(account: CatalogAccount, { imdbId, kind }: { imdbId: string; kind: 'movie' | 'show' }): Promise<void> {
+    const auth = this.authOf(account);
+    const lists = await this.api.findUserLists(auth, KEEP_LISTS_PREFIX);
+    for (const list of lists) {
+      const outcome = await this.api.addToUserList(auth, list, kind, imdbId);
+      if (outcome === 'unknown') {
+        throw new KeepRefusedError('unknown-title');
+      }
+      if (outcome === 'listed') {
+        return;
+      }
+    }
+    throw new KeepRefusedError(lists.length > 0 ? 'full' : 'no-list');
   }
 
   async playhead(account: CatalogAccount, showImdbId: string): Promise<Playhead> {
