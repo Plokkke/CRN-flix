@@ -14,6 +14,7 @@ const user = (id: string, name: string, status = UserStatus.Active, messagingKey
   messagingId: `${name}@test`,
   adminDiscordId: null,
   guest: false,
+  availabilityNotices: true,
   status,
   createdAt: new Date(),
   updatedAt: new Date(),

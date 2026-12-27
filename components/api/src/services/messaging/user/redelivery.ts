@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 
-import { RequestsRepository } from '@/services/database/requests';
+import { RequestsRepository, RequestStatus } from '@/services/database/requests';
 import { NotificationKey, UserNotificationsRepository } from '@/services/database/user-notifications';
 import { UsersRepository } from '@/services/database/users';
 
@@ -13,7 +13,8 @@ const BATCH_SIZE = 200;
 /**
  * Re-queues the notifications the outbox still holds unsent: failed sends, batches lost to
  * a restart, everything kept back while in dry-run. A notification whose request has moved
- * on to another status is dropped (the newer status gets its own).
+ * on to another status is dropped (the newer status gets its own), as is an availability
+ * notice to someone who turned them off.
  */
 export class NotificationRedeliveryService {
   private static readonly logger = new Logger(NotificationRedeliveryService.name);
@@ -50,7 +51,8 @@ export class NotificationRedeliveryService {
 
   private async redeliverOne(key: NotificationKey): Promise<void> {
     const [request, user] = await Promise.all([this.requests.get(key.mediaId), this.users.get(key.userId)]);
-    if (!request || !user || request.status !== key.status) {
+    const muted = key.status === String(RequestStatus.Fulfilled) && user?.availabilityNotices === false;
+    if (!request || !user || request.status !== key.status || muted) {
       await this.notifications.discard(key);
       return;
     }

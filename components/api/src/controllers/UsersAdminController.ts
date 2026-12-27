@@ -14,6 +14,7 @@ import { PROFILES } from '@/services/policy/shelves';
 import { adminUsersTemplate, PROFILE_LABELS } from '@/web/templates/admin-users';
 
 const maxStreamsFormSchema = z.object({ maxStreams: z.coerce.number().int().min(0) });
+const noticesFormSchema = z.object({ availabilityNotices: z.enum(['on', 'off']) });
 const profileFormSchema = z.object({ profile: z.enum(PROFILES) });
 
 /** A live form (JSON) gets the message; a plain form goes back to the page with it. */
@@ -119,6 +120,24 @@ export class UsersAdminController {
       .then(() => 'appliqué')
       .catch(() => 'enregistré, appliqué au prochain passage');
     answer(req, res, `${user.name} : ${maxStreams === 0 ? 'flux illimités' : `${maxStreams} flux`} (${outcome})`);
+  }
+
+  @Post(':id/availability-notices')
+  async setAvailabilityNotices(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const form = noticesFormSchema.safeParse(body);
+    const user = await this.usersRepository.get(id);
+    if (!form.success || !user) {
+      answer(req, res, user ? 'Choix inconnu' : 'Utilisateur introuvable', true);
+      return;
+    }
+    const enabled = form.data.availabilityNotices === 'on';
+    await this.usersRepository.setAvailabilityNotices(id, enabled);
+    answer(req, res, `${user.name} : ${enabled ? 'prévenu' : 'plus prévenu'} quand un titre est disponible`);
   }
 
   /** The profile decides the shelves the account sees; the planner applies it to requests on its next pass. */

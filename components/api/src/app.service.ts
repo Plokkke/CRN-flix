@@ -166,14 +166,21 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** A title the policies refuse to a requester is never announced to them as available. */
+  /** Availability is told neither to a requester the policies refuse the title to, nor to who turned these notices off. */
   private async notifiableUserIds(request: RequestEntity): Promise<string[]> {
     const userIds = request.userRequests?.map((user) => user.userId) ?? [];
-    if (request.status !== RequestStatus.Fulfilled || !request.media?.imdbId) {
+    if (request.status !== RequestStatus.Fulfilled) {
       return userIds;
     }
+    const muted = new Set(
+      (await this.usersRepository.list()).filter((user) => !user.availabilityNotices).map((user) => user.id),
+    );
+    const told = userIds.filter((userId) => !muted.has(userId));
+    if (!request.media?.imdbId) {
+      return told;
+    }
     const admitted = await this.policyGate.admittedUserIds(request.media.imdbId, userIds);
-    return userIds.filter((userId) => admitted.has(userId));
+    return told.filter((userId) => admitted.has(userId));
   }
 
   private listenRequestsEvents(): Listener<RequestEvents> {

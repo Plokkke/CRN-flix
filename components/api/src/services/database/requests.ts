@@ -264,6 +264,7 @@ export class RequestsRepository extends Emitter<RequestEvents> implements OnModu
                                     'messagingId', u.messaging_id,
                                     'adminDiscordId', u.admin_discord_id,
                                     'guest', u.guest,
+                                    'availabilityNotices', u.availability_notices,
                                     'status', u.status,
                                     'createdAt', u.created_at,
                                     'updatedAt', u.updated_at
@@ -428,6 +429,7 @@ export class RequestsRepository extends Emitter<RequestEvents> implements OnModu
                   'messagingId', u.messaging_id,
                   'adminDiscordId', u.admin_discord_id,
                   'guest', u.guest,
+                  'availabilityNotices', u.availability_notices,
                   'status', u.status,
                   'createdAt', u.created_at,
                   'updatedAt', u.updated_at

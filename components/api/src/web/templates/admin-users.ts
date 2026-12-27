@@ -55,6 +55,14 @@ const profileCell = (user: UserEntity): string =>
     ).join('')}</select>`,
   );
 
+const noticesCell = (user: UserEntity): string =>
+  user.messagingKey === null
+    ? '<span class="hint">-</span>'
+    : liveForm(
+        `/admin/users/${user.id}/availability-notices`,
+        `<select name="availabilityNotices" aria-label="Messages « disponible » à ${escapeHtml(user.name)}">${option('on', 'oui', user.availabilityNotices)}${option('off', 'non', !user.availabilityNotices)}</select>`,
+      );
+
 function adminCell(user: UserEntity, params: AdminUsersParams): string {
   const label = (adminId: string): string => (adminId === params.currentAdminId ? `moi (${adminId})` : adminId);
   const options = [
@@ -84,6 +92,7 @@ const userRow = (user: UserEntity, params: AdminUsersParams): string => `<tr>
     <td class="hint">${escapeHtml(user.messagingKey ?? '-')}</td>
     <td>${streamsCell(user)}</td>
     <td>${profileCell(user)}</td>
+    <td>${noticesCell(user)}</td>
     <td>${adminCell(user, params)}</td>
   </tr>`;
 
@@ -93,7 +102,7 @@ export const adminUsersTemplate = (params: AdminUsersParams): string => {
     <p class="hint">Chaque changement s’applique tout de suite. Tout compte du lecteur est un abonné, avec ou sans messagerie. Flux simultanés : 0 = illimité. Profil : les étagères visibles. Admin Discord : ce que cet admin garde pour lui (« Ma collection ») arrive sur l’étagère personnelle de ce compte. Un administrateur du lecteur garde ses droits : seules ses étagères (et une limite de flux fixée ici) suivent son profil.</p>
     ${liveFlashSlot(params.flashMessage)}
     ${guestForm(params.users)}
-    <table class="users"><thead><tr><th>Compte</th><th>Messagerie</th><th>Flux simultanés</th><th>Profil</th><th>Admin Discord</th></tr></thead>
+    <table class="users"><thead><tr><th>Compte</th><th>Messagerie</th><th>Flux simultanés</th><th>Profil</th><th>Messages « disponible »</th><th>Admin Discord</th></tr></thead>
       <tbody>${params.users.map((user) => userRow(user, params)).join('')}</tbody></table>
   `;
   return adminPage({ tab: 'members', sub: 'users' }, 'Comptes', params.serviceName, content, USERS_CSS, LIVE_FORMS_JS);

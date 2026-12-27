@@ -25,6 +25,8 @@ export type UserEntity = {
   adminDiscordId: string | null;
   /** A guest account: the shelves of its profile, never a personal shelf. */
   guest: boolean;
+  /** Told when a title they asked for becomes available. */
+  availabilityNotices: boolean;
   status: UserStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -41,6 +43,7 @@ type UserRecord = {
   messaging_id: string | null;
   admin_discord_id: string | null;
   guest: boolean;
+  availability_notices: boolean;
   status: UserStatus;
   created_at: Date;
   updated_at: Date;
@@ -58,6 +61,7 @@ function fromUserRecord(record: UserRecord): UserEntity {
     messagingId: record.messaging_id,
     adminDiscordId: record.admin_discord_id,
     guest: record.guest,
+    availabilityNotices: record.availability_notices,
     status: record.status,
     createdAt: record.created_at,
     updatedAt: record.updated_at,
@@ -194,6 +198,13 @@ export class UsersRepository {
 
   async setProfile(userId: string, profile: Profile): Promise<void> {
     await this.pool.query(`UPDATE users SET profile = $2, updated_at = NOW() WHERE id = $1`, [userId, profile]);
+  }
+
+  async setAvailabilityNotices(userId: string, enabled: boolean): Promise<void> {
+    await this.pool.query(`UPDATE users SET availability_notices = $2, updated_at = NOW() WHERE id = $1`, [
+      userId,
+      enabled,
+    ]);
   }
 
   async setCatalogRelinkRequestedAt(userId: string, requestedAt: Date | null): Promise<void> {

@@ -49,6 +49,7 @@ function request(spec: MediaSpec, status: RequestStatus, users: string[] = ['ali
         messagingId: name,
         adminDiscordId: null,
         guest: false,
+        availabilityNotices: true,
         status: 'active' as never,
         createdAt: now,
         updatedAt: now,
