@@ -79,7 +79,7 @@ export function userGuideTemplate(params: UserGuideTemplateParams): string {
     ${getSection(
       'Quels contenus sont synchronisés ?',
       `<ul style="margin: 10px 0 10px 20px;">
-        <li><b>${serviceName}</b> prend en compte tous les éléments de votre <b>watchlist</b> et de votre liste personnelle nommée <b>crn-flix</b> (les titres à garder), les <b>séries en cours</b> de visionnage, et les contenus <b>notés 10</b>/10.</li>
+        <li><b>${serviceName}</b> prend en compte tous les éléments de votre <b>watchlist</b> et les <b>séries en cours</b> de visionnage.</li>
         <li>Si une nouvelle saison est disponible pour une série déjà regardée, elle sera automatiquement ajoutée à vos requêtes. Pas besoin de l'ajouter à votre watchlist.</li>
       </ul>`,
     )}
