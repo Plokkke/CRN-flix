@@ -36,6 +36,7 @@ describe('valuesFromForm', () => {
     expect(creditsParamsSchema.parse(valuesFromForm(FIELDS.slice(0, 3), { minEpisodes: '' }))).toEqual({
       departments: [],
       jobs: [],
+      voices: 'count',
     });
   });
 });

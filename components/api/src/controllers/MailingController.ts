@@ -91,6 +91,7 @@ export class MailingController {
         params: {
           departments: [],
           jobs: [],
+          voices: 'count',
           message: 'Le service ne diffuse pas les œuvres de personnes mises en cause pour des violences.',
         },
         entries: [person],
