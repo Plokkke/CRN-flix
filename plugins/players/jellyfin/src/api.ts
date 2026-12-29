@@ -87,6 +87,8 @@ export type JellyfinPlugin = {
   ConfigurationFileName: string;
 };
 
+const ASSET_TYPES: JellyfinMedia['Type'][] = ['Movie', 'Series', 'Episode'];
+
 export class JellyfinMediaService {
   private static readonly logger: PluginLogger = createLogger(JellyfinMediaService.name);
 
@@ -197,27 +199,23 @@ export class JellyfinMediaService {
     await this.api.post('/Library/Refresh');
   }
 
-  async listAssets(opts: { requireImdbId?: boolean } = {}): Promise<JellyfinMedia[]> {
-    const requireImdbId = opts.requireImdbId ?? true;
+  /**
+   * Every movie, series and episode, with or without an imdb id of its own: an episode is
+   * identified by its series, so filtering on `hasImdbId` would hide it from the engine.
+   * Without that filter Jellyfin also returns box sets, whatever `includeItemTypes` says.
+   */
+  async listAssets(): Promise<JellyfinMedia[]> {
     try {
       const itemsResponse = await this.api.get<{ Items: JellyfinMedia[] }>(`/Items`, {
         params: {
           Recursive: true,
           Fields:
             'Id,Name,Type,OriginalTitle,ExternalSeriesId,ProviderIds,ExtraIds,ParentId,SeriesId,Path,IndexNumberEnd',
-          // hasImdbId filters by the ITEM's imdb. For episodes, the relevant
-          // imdb is the series' (resolved via SeriesId downstream), so the
-          // audit passes requireImdbId=false to catch episodes that have no
-          // episode-level imdb but live under a properly-tagged series.
-          ...(requireImdbId && { hasImdbId: true }),
-          // Series are included so we can resolve each episode's owning show
-          // IMDb id (ProviderIds.Imdb on an Episode is the EPISODE's imdb,
-          // not the series' — which breaks indexer/TMDB show lookups).
-          includeItemTypes: 'Movie,Series,Episode',
+          includeItemTypes: ASSET_TYPES.join(','),
         },
       });
 
-      return itemsResponse.data.Items;
+      return itemsResponse.data.Items.filter((item) => ASSET_TYPES.includes(item.Type));
     } catch (error) {
       if (error instanceof Error) {
         throw new Error(`Erreur lors de la récupération des médias : ${error.message}`);
