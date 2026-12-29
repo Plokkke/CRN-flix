@@ -58,7 +58,7 @@ export class NamingAuditService {
   async run(): Promise<string> {
     NamingAuditService.logger.log('Starting naming audit run');
 
-    const assets = await this.jellyfin.listAssets({ requireImdbId: false });
+    const assets = await this.jellyfin.listAssets();
     NamingAuditService.logger.log(`Jellyfin returned ${assets.length} assets`);
 
     const seriesImdbById = resolveSeriesImdb(assets);
